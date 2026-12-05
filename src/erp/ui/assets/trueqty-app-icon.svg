@@ -1,0 +1,11 @@
+<svg width="120" height="120" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" class="exportable" data-name="app-icon">
+        <defs>
+          <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#ff2b3a"/>
+            <stop offset="1" stop-color="#c4000f"/>
+          </linearGradient>
+        </defs>
+        <rect width="120" height="120" rx="28" fill="url(#g1)"/>
+        <!-- pure wordmark inside the icon -->
+        <text x="60" y="72" text-anchor="middle" font-family="Inter,'Segoe UI',system-ui,sans-serif" font-weight="800" font-size="28" letter-spacing="-1.2" fill="#ffffff">true<tspan fill="#ffffff">qty</tspan></text>
+      </svg>
