@@ -2,13 +2,14 @@ from sqlalchemy import String, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from erp.models.base import Base, SoftDeleteMixin
-from erp.models.branch import Branch
+from erp.models.tanancy.department import Department
 
-class Department(Base, SoftDeleteMixin):
-    __tablename__ = 'department'
+class Team(Base, SoftDeleteMixin):
+    __tablename__ = 'teams'
     
-    branch_id: Mapped[int] = mapped_column(ForeignKey("branches.id", ondelete="CASCADE"), index=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("department.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(100), unique=True)
     description: Mapped[str] = mapped_column(String(300))
     
-    branch: Mapped['Branch'] = relationship()
+    department: Mapped['Department'] = relationship()
+    

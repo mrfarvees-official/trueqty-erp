@@ -8,7 +8,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from erp.config import load_config
-from .base import Base
+from ..base import Base
 
 
 DEFAULT_SETTINGS: dict[str, Any] = {

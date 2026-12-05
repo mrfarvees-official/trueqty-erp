@@ -1,7 +1,7 @@
 """HTTP cookie settings; authentication rules live in erp.auth."""
 import os
 
-from erp.models.setting import DEFAULT_SETTINGS, get_setting
+from erp.models.tanancy.setting import DEFAULT_SETTINGS, get_setting
 from erp.auth import (
     DUMMY_HASH, IDLE_ADMIN, IDLE_USER, NORMAL_TTL, REAUTH_WINDOW,
     REMEMBER_TTL, hash_token, now, ph,

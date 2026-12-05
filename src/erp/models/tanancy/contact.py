@@ -1,7 +1,7 @@
 from sqlalchemy import String, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from .base import Base, SoftDeleteMixin
+from ..base import Base, SoftDeleteMixin
 class Contact(Base, SoftDeleteMixin):
     __tablename__ = 'contact'
     

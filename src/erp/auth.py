@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, object_session
 
 from erp.models import AccountStatus, User, UserSession
-from erp.models.setting import DEFAULT_SETTINGS, get_setting
+from erp.models.tanancy.setting import DEFAULT_SETTINGS, get_setting
 
 ph = PasswordHasher()
 DUMMY_HASH = ph.hash("not-a-real-password")

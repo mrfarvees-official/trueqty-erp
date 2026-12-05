@@ -16,7 +16,7 @@ from PySide6.QtWidgets import QApplication
 
 from erp.client import ErpClient, make_client
 from erp.config import get_database_url
-from erp.models.setting import DEFAULT_SETTINGS
+from erp.models.tanancy.setting import DEFAULT_SETTINGS
 from erp.ui.auth.login_window import LoginWindow
 from erp.ui.auth.main_window import MainWindow
 from erp.ui.auth.splash_screen import StartupSplash

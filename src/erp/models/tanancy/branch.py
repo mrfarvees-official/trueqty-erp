@@ -4,12 +4,10 @@ from sqlalchemy import String, ForeignKey
 from sqlalchemy.dialects.postgresql import ENUM
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from .base import Base, SoftDeleteMixin
+from ..base import Base, SoftDeleteMixin
+from ..enums import BranchStatus
+from .company import Company
 
-
-class BranchStatus(enum.Enum):
-    live = "live"
-    stopped = "stopped"
 
 class Branch(Base, SoftDeleteMixin):
     __tablename__ = "branches"

@@ -62,9 +62,9 @@ def cmd_seed(args):
     from erp.auth import ph
     from erp.db import get_session_factory
     from erp.models import AccountStatus, Branch, Company, Role, User
-    from erp.models.setting import DEFAULT_SETTINGS, ensure_default_settings
-    from erp.models.branch import BranchStatus
-    from erp.models.company import CompanyStatus
+    from erp.models.tanancy.setting import DEFAULT_SETTINGS, ensure_default_settings
+    from erp.models.tanancy.branch import BranchStatus
+    from erp.models.tanancy.company import CompanyStatus
 
     company_name = "TrueQty Demo Company"
     branch_name = "Head Office"
@@ -154,7 +154,7 @@ def cmd_seed(args):
 
 def cmd_settings_init(_args):
     from erp.db import get_session_factory
-    from erp.models.setting import DEFAULT_SETTINGS, ensure_default_settings
+    from erp.models.tanancy.setting import DEFAULT_SETTINGS, ensure_default_settings
 
     with get_session_factory()() as db:
         ensure_default_settings(db)

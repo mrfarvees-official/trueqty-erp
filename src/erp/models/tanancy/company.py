@@ -4,12 +4,8 @@ from sqlalchemy import String
 from sqlalchemy.dialects.postgresql import ENUM
 from sqlalchemy.orm import Mapped, mapped_column
 
-from .base import Base, SoftDeleteMixin
-
-
-class CompanyStatus(enum.Enum):
-    live = "live"
-    stopped = "stopped"
+from ..base import Base, SoftDeleteMixin
+from ..enums import CompanyStatus
 
 class Company(Base, SoftDeleteMixin):
     __tablename__ = "companies"

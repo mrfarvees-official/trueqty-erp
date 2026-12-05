@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from erp.config import load_config
-from erp.models.setting import DEFAULT_SETTINGS
+from erp.models.tanancy.setting import DEFAULT_SETTINGS
 
 
 def create_app() -> FastAPI:
@@ -33,7 +33,7 @@ def create_app() -> FastAPI:
     @application.on_event("startup")
     def initialize_settings() -> None:
         from erp.db import get_session_factory
-        from erp.models.setting import ensure_default_settings
+        from erp.models.tanancy.setting import ensure_default_settings
 
         with get_session_factory()() as session:
             ensure_default_settings(session)
