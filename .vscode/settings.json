@@ -1,0 +1,17 @@
+{
+    "cSpell.words": [
+        "cffi",
+        "creationflags",
+        "dotenv",
+        "fastapi",
+        "Frameless",
+        "LOCALAPPDATA",
+        "ondelete",
+        "onupdate",
+        "PIDFILE",
+        "pydantic's",
+        "sessionmaker",
+        "setuptools",
+        "uvicorn"
+    ]
+}
