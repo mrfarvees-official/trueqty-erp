@@ -1,0 +1,4 @@
+<svg width="320" height="80" viewBox="0 0 320 80" xmlns="http://www.w3.org/2000/svg" class="exportable" data-name="primary-light">
+        <!-- wordmark: "true" black + "qty" red -->
+        <text x="160" y="52" text-anchor="middle" font-family="Inter,'Segoe UI',system-ui,sans-serif" font-weight="800" font-size="34" letter-spacing="-1.2" fill="#000000">true<tspan fill="#e60012">qty</tspan></text>
+      </svg>
