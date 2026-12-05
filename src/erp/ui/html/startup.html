@@ -1,0 +1,714 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>trueqty · ERP splash · circuit config (edge-to-edge)</title>
+    <script>
+      window.play = () => document.body.classList.add("play");
+      window.setStatus = (t) =>
+        (document.getElementById("status").textContent = t);
+      window.setProgress = (p) => {
+        const value = Math.max(0, Math.min(1, p));
+        document.getElementById("bar").style.transform = `scaleX(${value})`;
+        document.getElementById("percent").textContent = `${Math.round(value * 100)}%`;
+      };
+    </script>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      /* Full expansion — no margins, no centering, fills parent exactly */
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: transparent;
+        font-family:
+          system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+      }
+
+      /* Hold all animations until the hidden splash is explicitly revealed. */
+      body:not(.play) * {
+        animation-play-state: paused !important;
+      }
+
+      body.out .splash {
+        opacity: 0;
+      }
+
+      /* ---- Splash: fills the entire parent (100% × 100%) ---- */
+      .splash {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        background: #ffffff;
+        opacity: 1;
+        transition: opacity 350ms ease;
+        overflow: hidden;
+        /* no border-radius, no outline, no box-shadow — sharp edges */
+      }
+
+      .startup-status {
+        position: absolute;
+        z-index: 20;
+        left: 18px;
+        right: 18px;
+        bottom: 14px;
+        color: #555;
+        font: 12px system-ui, sans-serif;
+      }
+
+      .startup-status-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .progress-track,
+      #bar {
+        height: 3px;
+        border-radius: 2px;
+      }
+
+      .progress-track {
+        margin-top: 6px;
+        overflow: hidden;
+        background: rgba(0, 0, 0, 0.08);
+      }
+
+      #bar {
+        width: 100%;
+        transform: scaleX(0);
+        transform-origin: left center;
+        background: #e60012;
+        transition: transform 180ms ease;
+      }
+
+      /* =========================================================
+           ERP "CONFIGURABLE SYSTEM ARCHITECTURE" BACKGROUND
+           ========================================================= */
+
+      /* Soft technical canvas */
+      .erp-canvas {
+        position: absolute;
+        inset: 0;
+        background:
+          radial-gradient(
+            circle at 20% 25%,
+            rgba(230, 0, 18, 0.035) 0%,
+            transparent 55%
+          ),
+          radial-gradient(
+            circle at 80% 75%,
+            rgba(0, 0, 0, 0.03) 0%,
+            transparent 55%
+          ),
+          linear-gradient(150deg, #ffffff 0%, #fbfcfd 45%, #f5f6f8 100%);
+        z-index: 0;
+      }
+
+      /* Faint circuit grid */
+      .erp-circuit-grid {
+        position: absolute;
+        inset: 0;
+        background-image:
+          linear-gradient(to right, rgba(0, 0, 0, 0.022) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(0, 0, 0, 0.022) 1px, transparent 1px);
+        background-size: 10% 13.333%;
+        z-index: 1;
+        mask-image: radial-gradient(
+          ellipse 80% 80% at 50% 50%,
+          #000 40%,
+          transparent 100%
+        );
+        -webkit-mask-image: radial-gradient(
+          ellipse 80% 80% at 50% 50%,
+          #000 40%,
+          transparent 100%
+        );
+      }
+
+      /* SVG circuit layer — scales with parent */
+      .erp-circuit {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 2;
+      }
+
+      /* ---- Circuit lanes ---- */
+      .lane {
+        fill: none;
+        stroke: #000000;
+        stroke-width: 1;
+        opacity: 0.1;
+        vector-effect: non-scaling-stroke;
+      }
+
+      .lane.red {
+        stroke: #e60012;
+        opacity: 0.12;
+      }
+
+      /* ---- Data packets ---- */
+      .packet {
+        fill: #e60012;
+        opacity: 0;
+        animation: packetRun 7s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+      }
+
+      .packet.black {
+        fill: #000000;
+      }
+
+      .packet-1 {
+        offset-path: path("M 40 60 L 120 60 L 120 140 L 200 140");
+        animation-delay: 0s;
+      }
+      .packet-2 {
+        offset-path: path("M 360 60 L 280 60 L 280 140 L 200 140");
+        animation-delay: 1.2s;
+      }
+      .packet-3 {
+        offset-path: path("M 40 240 L 120 240 L 120 160 L 200 160");
+        animation-delay: 2.4s;
+      }
+      .packet-4 {
+        offset-path: path("M 360 240 L 280 240 L 280 160 L 200 160");
+        animation-delay: 3.6s;
+      }
+      .packet-5 {
+        offset-path: path("M 200 140 L 200 60 L 280 60");
+        animation-delay: 1.8s;
+      }
+      .packet-6 {
+        offset-path: path("M 200 160 L 200 240 L 280 240");
+        animation-delay: 4.2s;
+      }
+      .packet-7 {
+        offset-path: path("M 120 140 L 120 40 L 200 40");
+        animation-delay: 0.9s;
+      }
+      .packet-8 {
+        offset-path: path("M 280 160 L 280 260 L 200 260");
+        animation-delay: 3s;
+      }
+
+      @keyframes packetRun {
+        0% {
+          opacity: 0;
+          offset-distance: 0%;
+        }
+        6% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 1;
+        }
+        60% {
+          opacity: 0;
+          offset-distance: 100%;
+        }
+        100% {
+          opacity: 0;
+          offset-distance: 100%;
+        }
+      }
+
+      /* ---- Module endpoint nodes ---- */
+      .endpoint {
+        fill: none;
+        stroke: #000000;
+        stroke-width: 1.5;
+        opacity: 0.25;
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: endpointPulse 5s ease-in-out infinite;
+        vector-effect: non-scaling-stroke;
+      }
+
+      .endpoint.red {
+        stroke: #e60012;
+      }
+
+      .endpoint-core {
+        fill: #000000;
+        opacity: 0.35;
+        animation: corePulse 5s ease-in-out infinite;
+      }
+
+      .endpoint-core.red {
+        fill: #e60012;
+      }
+
+      @keyframes endpointPulse {
+        0%,
+        100% {
+          transform: scale(1);
+          opacity: 0.2;
+        }
+        50% {
+          transform: scale(1.35);
+          opacity: 0.06;
+        }
+      }
+
+      @keyframes corePulse {
+        0%,
+        100% {
+          opacity: 0.3;
+        }
+        50% {
+          opacity: 0.6;
+        }
+      }
+
+      /* ---- Configuration wave ---- */
+      .config-wave {
+        position: absolute;
+        top: 0;
+        left: -20%;
+        width: 16%;
+        height: 100%;
+        background: linear-gradient(
+          90deg,
+          transparent 0%,
+          rgba(230, 0, 18, 0.05) 40%,
+          rgba(230, 0, 18, 0.12) 50%,
+          rgba(230, 0, 18, 0.05) 60%,
+          transparent 100%
+        );
+        z-index: 3;
+        animation: waveSweep 8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        pointer-events: none;
+      }
+
+      @keyframes waveSweep {
+        0% {
+          left: -20%;
+          opacity: 0;
+        }
+        10% {
+          opacity: 1;
+        }
+        90% {
+          opacity: 1;
+        }
+        100% {
+          left: 120%;
+          opacity: 0;
+        }
+      }
+
+      .config-wave.black {
+        width: 8%;
+        background: linear-gradient(
+          90deg,
+          transparent 0%,
+          rgba(0, 0, 0, 0.04) 50%,
+          transparent 100%
+        );
+        animation-delay: 0.8s;
+        opacity: 0.6;
+      }
+
+      /* ---- Config ticks ---- */
+      .tick {
+        fill: #000000;
+        opacity: 0;
+        animation: tickFlash 8s ease-in-out infinite;
+      }
+
+      .tick.red {
+        fill: #e60012;
+      }
+
+      @keyframes tickFlash {
+        0%,
+        100% {
+          opacity: 0;
+        }
+        12% {
+          opacity: 0.25;
+        }
+        20% {
+          opacity: 0.08;
+        }
+        30% {
+          opacity: 0;
+        }
+      }
+
+      /* =========================================================
+           WORDMARK (on top)
+           ========================================================= */
+
+      .brand-svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 10;
+        display: block;
+        animation: subtlePulse 3s ease-in-out 4s infinite alternate;
+      }
+
+      @keyframes subtlePulse {
+        0% {
+          transform: scale(1);
+        }
+        100% {
+          transform: scale(1.01);
+        }
+      }
+
+      .brand-text {
+        font-family:
+          "Inter",
+          "Segoe UI",
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          "Helvetica Neue",
+          sans-serif;
+        font-weight: 800;
+        font-size: 68px;
+        letter-spacing: -1.2px;
+        dominant-baseline: middle;
+        text-anchor: middle;
+      }
+
+      .true-text {
+        fill: #000000;
+        fill-opacity: 0;
+        stroke: #000000;
+        stroke-width: 2.5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-dasharray: 700;
+        stroke-dashoffset: 700;
+        animation:
+          drawStroke 6s cubic-bezier(0.4, 0, 0.2, 1) 0.3s forwards,
+          fillIn 0.6s ease-out 3s forwards;
+      }
+
+      .qty-text {
+        fill: #e60012;
+        fill-opacity: 0;
+        stroke: #e60012;
+        stroke-width: 2.5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-dasharray: 700;
+        stroke-dashoffset: 700;
+        animation:
+          drawStroke 6s cubic-bezier(0.4, 0, 0.2, 1) 0.3s forwards,
+          fillIn 0.6s ease-out 3s forwards;
+      }
+
+      @keyframes drawStroke {
+        0% {
+          stroke-dashoffset: 700;
+        }
+        100% {
+          stroke-dashoffset: 0;
+        }
+      }
+
+      @keyframes fillIn {
+        0% {
+          fill-opacity: 0;
+        }
+        100% {
+          fill-opacity: 1;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="splash">
+      <!-- ============ ERP CIRCUIT BACKGROUND ============ -->
+      <div class="erp-canvas"></div>
+      <div class="erp-circuit-grid"></div>
+
+      <svg class="erp-circuit" viewBox="0 0 400 300" preserveAspectRatio="none">
+        <!-- ===== CIRCUIT LANES ===== -->
+        <path class="lane" d="M 40 60 L 120 60 L 120 140 L 200 140" />
+        <path class="lane red" d="M 40 240 L 120 240 L 120 160 L 200 160" />
+        <path class="lane" d="M 120 140 L 120 40 L 200 40" />
+        <path class="lane red" d="M 360 60 L 280 60 L 280 140 L 200 140" />
+        <path class="lane" d="M 360 240 L 280 240 L 280 160 L 200 160" />
+        <path class="lane red" d="M 280 160 L 280 260 L 200 260" />
+        <path class="lane" d="M 200 40 L 200 140" />
+        <path class="lane red" d="M 200 160 L 200 260" />
+        <path class="lane" d="M 200 140 L 280 60" />
+        <path class="lane red" d="M 200 160 L 280 240" />
+        <path class="lane" d="M 120 140 L 200 40" />
+
+        <!-- ===== DATA PACKETS ===== -->
+        <circle class="packet packet-1" r="2.5" />
+        <circle class="packet packet-2 black" r="2.5" />
+        <circle class="packet packet-3" r="2.5" />
+        <circle class="packet packet-4 black" r="2.5" />
+        <circle class="packet packet-5" r="2.5" />
+        <circle class="packet packet-6 black" r="2.5" />
+        <circle class="packet packet-7" r="2.5" />
+        <circle class="packet packet-8 black" r="2.5" />
+
+        <!-- ===== MODULE ENDPOINTS ===== -->
+        <circle
+          class="endpoint"
+          cx="40"
+          cy="60"
+          r="5"
+          style="animation-delay: 0s"
+        />
+        <circle
+          class="endpoint-core"
+          cx="40"
+          cy="60"
+          r="1.8"
+          style="animation-delay: 0s"
+        />
+
+        <circle
+          class="endpoint red"
+          cx="40"
+          cy="240"
+          r="5"
+          style="animation-delay: 0.6s"
+        />
+        <circle
+          class="endpoint-core red"
+          cx="40"
+          cy="240"
+          r="1.8"
+          style="animation-delay: 0.6s"
+        />
+
+        <circle
+          class="endpoint"
+          cx="360"
+          cy="60"
+          r="5"
+          style="animation-delay: 1.2s"
+        />
+        <circle
+          class="endpoint-core"
+          cx="360"
+          cy="60"
+          r="1.8"
+          style="animation-delay: 1.2s"
+        />
+
+        <circle
+          class="endpoint red"
+          cx="360"
+          cy="240"
+          r="5"
+          style="animation-delay: 1.8s"
+        />
+        <circle
+          class="endpoint-core red"
+          cx="360"
+          cy="240"
+          r="1.8"
+          style="animation-delay: 1.8s"
+        />
+
+        <circle
+          class="endpoint"
+          cx="120"
+          cy="140"
+          r="5"
+          style="animation-delay: 0.3s"
+        />
+        <circle
+          class="endpoint-core"
+          cx="120"
+          cy="140"
+          r="1.8"
+          style="animation-delay: 0.3s"
+        />
+
+        <circle
+          class="endpoint red"
+          cx="280"
+          cy="140"
+          r="5"
+          style="animation-delay: 0.9s"
+        />
+        <circle
+          class="endpoint-core red"
+          cx="280"
+          cy="140"
+          r="1.8"
+          style="animation-delay: 0.9s"
+        />
+
+        <circle
+          class="endpoint"
+          cx="120"
+          cy="40"
+          r="4"
+          style="animation-delay: 1.5s"
+        />
+        <circle
+          class="endpoint-core"
+          cx="120"
+          cy="40"
+          r="1.5"
+          style="animation-delay: 1.5s"
+        />
+
+        <circle
+          class="endpoint red"
+          cx="280"
+          cy="260"
+          r="4"
+          style="animation-delay: 2.1s"
+        />
+        <circle
+          class="endpoint-core red"
+          cx="280"
+          cy="260"
+          r="1.5"
+          style="animation-delay: 2.1s"
+        />
+
+        <circle
+          class="endpoint"
+          cx="200"
+          cy="140"
+          r="7"
+          style="animation-delay: 0.4s"
+        />
+        <circle
+          class="endpoint-core"
+          cx="200"
+          cy="140"
+          r="2.5"
+          style="animation-delay: 0.4s"
+        />
+
+        <circle
+          class="endpoint red"
+          cx="200"
+          cy="160"
+          r="7"
+          style="animation-delay: 1s"
+        />
+        <circle
+          class="endpoint-core red"
+          cx="200"
+          cy="160"
+          r="2.5"
+          style="animation-delay: 1s"
+        />
+
+        <!-- ===== CONFIG TICKS ===== -->
+        <rect
+          class="tick"
+          x="70"
+          y="56"
+          width="14"
+          height="2"
+          rx="1"
+          style="animation-delay: 0.2s"
+        />
+        <rect
+          class="tick red"
+          x="70"
+          y="236"
+          width="14"
+          height="2"
+          rx="1"
+          style="animation-delay: 0.8s"
+        />
+        <rect
+          class="tick"
+          x="310"
+          y="56"
+          width="14"
+          height="2"
+          rx="1"
+          style="animation-delay: 1.4s"
+        />
+        <rect
+          class="tick red"
+          x="310"
+          y="236"
+          width="14"
+          height="2"
+          rx="1"
+          style="animation-delay: 2s"
+        />
+        <rect
+          class="tick"
+          x="150"
+          y="136"
+          width="10"
+          height="2"
+          rx="1"
+          style="animation-delay: 0.5s"
+        />
+        <rect
+          class="tick red"
+          x="240"
+          y="156"
+          width="10"
+          height="2"
+          rx="1"
+          style="animation-delay: 1.1s"
+        />
+        <rect
+          class="tick"
+          x="116"
+          y="80"
+          width="2"
+          height="12"
+          rx="1"
+          style="animation-delay: 1.7s"
+        />
+        <rect
+          class="tick red"
+          x="282"
+          y="200"
+          width="2"
+          height="12"
+          rx="1"
+          style="animation-delay: 2.3s"
+        />
+      </svg>
+
+      <!-- configuration waves -->
+      <div class="config-wave"></div>
+      <div class="config-wave black"></div>
+
+      <!-- ============ WORDMARK ON TOP ============ -->
+      <svg
+        class="brand-svg"
+        viewBox="0 0 400 300"
+        preserveAspectRatio="xMidYMid meet"
+      >
+        <text class="brand-text" x="200" y="150">
+          <tspan class="true-text">true</tspan>
+          <tspan class="qty-text" dx="1">qty</tspan>
+        </text>
+      </svg>
+      <div class="startup-status">
+        <div class="startup-status-row">
+          <div id="status">Preparing startup checks</div>
+          <div id="percent">0%</div>
+        </div>
+        <div class="progress-track"><div id="bar"></div></div>
+      </div>
+    </div>
+  </body>
+</html>
