@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>trueqty · brand identity</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background:#0d1117;
+    color:#e6edf3;
+    font-family:'Inter','Segoe UI',system-ui,-apple-system,sans-serif;
+    padding:48px 24px;
+    display:flex; flex-direction:column; align-items:center; gap:40px;
+  }
+  h1 { font-size:14px; letter-spacing:2px; text-transform:uppercase; color:#8b949e; font-weight:600; }
+  .row { display:flex; flex-wrap:wrap; gap:24px; justify-content:center; align-items:stretch; }
+  .card {
+    background:#161b22; border:1px solid #21262d; border-radius:12px;
+    padding:32px; display:flex; flex-direction:column; align-items:center; gap:16px;
+    position:relative;
+  }
+  .card.white { background:#ffffff; border-color:#e1e4e8; }
+  .label { font-size:11px; letter-spacing:1.5px; text-transform:uppercase; color:#8b949e; font-weight:600; }
+  .card.white .label { color:#57606a; }
+
+  /* download button on each logo card */
+  .dl {
+    position:absolute; top:12px; right:12px;
+    background:#21262d; border:1px solid #30363d; color:#e6edf3;
+    font-size:11px; font-weight:600; letter-spacing:0.5px;
+    padding:6px 12px; border-radius:6px; cursor:pointer;
+    display:flex; align-items:center; gap:6px;
+    transition:background 0.15s, border-color 0.15s;
+    font-family:inherit;
+  }
+  .dl:hover { background:#30363d; border-color:#8b949e; }
+  .dl svg { width:12px; height:12px; }
+  .card.white .dl { background:#f6f8fa; border-color:#d0d7de; color:#24292f; }
+  .card.white .dl:hover { background:#eaeef2; }
+
+  /* logo display area */
+  .logo-box {
+    display:flex; align-items:center; justify-content:center;
+    min-width:340px; min-height:100px;
+  }
+  .logo-box.square { min-width:140px; min-height:140px; }
+  .logo-box svg { display:block; }
+
+  /* color swatches */
+  .swatches { display:flex; flex-wrap:wrap; gap:12px; justify-content:center; max-width:700px; }
+  .swatch {
+    width:150px; border-radius:10px; overflow:hidden;
+    border:1px solid #21262d; cursor:pointer;
+    transition:transform 0.15s, border-color 0.15s;
+    position:relative;
+  }
+  .swatch:hover { transform:translateY(-2px); border-color:#8b949e; }
+  .swatch .color { height:80px; display:flex; align-items:flex-end; padding:10px; }
+  .swatch .meta {
+    background:#161b22; padding:10px 12px;
+    display:flex; justify-content:space-between; align-items:center;
+  }
+  .swatch .meta .hex { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; font-weight:600; }
+  .swatch .meta .name { font-size:11px; color:#8b949e; }
+  .swatch .meta .copy-ic { font-size:13px; color:#8b949e; opacity:0.6; }
+
+  /* copy toast */
+  .toast {
+    position:fixed; bottom:32px; left:50%; transform:translateX(-50%) translateY(20px);
+    background:#e60012; color:#fff; font-size:13px; font-weight:600;
+    padding:10px 20px; border-radius:8px; opacity:0; pointer-events:none;
+    transition:opacity 0.2s, transform 0.2s;
+    box-shadow:0 8px 24px rgba(230,0,18,0.4);
+    z-index:100;
+  }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+  /* typography section */
+  .type-card { align-items:flex-start; max-width:760px; width:100%; }
+  .type-row { display:flex; flex-direction:column; gap:6px; align-items:flex-start; width:100%; margin-bottom:20px; }
+  .type-row .desc { font-size:12px; color:#8b949e; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
+  .type-row .preview { color:#fff; }
+  .type-row .preview .red { color:#e60012; }
+  .copy-font {
+    background:#21262d; border:1px solid #30363d; color:#e6edf3;
+    font-size:11px; font-weight:600; letter-spacing:0.5px;
+    padding:6px 12px; border-radius:6px; cursor:pointer;
+    display:inline-flex; align-items:center; gap:6px;
+    transition:background 0.15s, border-color 0.15s;
+    font-family:inherit; align-self:flex-start;
+  }
+  .copy-font:hover { background:#30363d; border-color:#8b949e; }
+  .copy-font svg { width:12px; height:12px; }
+</style>
+</head>
+<body>
+
+<h1>trueqty · brand identity</h1>
+
+<!-- ───────────── PRIMARY LOGO (horizontal lockup) ───────────── -->
+<div class="row">
+
+  <div class="card" id="card-primary-dark">
+    <button class="dl" data-download="primary-dark" data-ext="svg">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2v8M4 8l4 4 4-4M2 14h12"/></svg>
+      SVG
+    </button>
+    <div class="label">Primary lockup · dark bg</div>
+    <div class="logo-box">
+      <svg width="320" height="80" viewBox="0 0 320 80" xmlns="http://www.w3.org/2000/svg" class="exportable" data-name="primary-dark">
+        <!-- wordmark: "true" white + "qty" red -->
+        <text x="160" y="52" text-anchor="middle"
+              font-family="Inter,'Segoe UI',system-ui,sans-serif"
+              font-weight="800" font-size="34" letter-spacing="-1.2" fill="#ffffff">true<tspan fill="#e60012">qty</tspan></text>
+      </svg>
+    </div>
+  </div>
+
+  <div class="card white" id="card-primary-light">
+    <button class="dl" data-download="primary-light" data-ext="svg">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2v8M4 8l4 4 4-4M2 14h12"/></svg>
+      SVG
+    </button>
+    <div class="label">Primary lockup · light bg</div>
+    <div class="logo-box">
+      <svg width="320" height="80" viewBox="0 0 320 80" xmlns="http://www.w3.org/2000/svg" class="exportable" data-name="primary-light">
+        <!-- wordmark: "true" black + "qty" red -->
+        <text x="160" y="52" text-anchor="middle"
+              font-family="Inter,'Segoe UI',system-ui,sans-serif"
+              font-weight="800" font-size="34" letter-spacing="-1.2" fill="#000000">true<tspan fill="#e60012">qty</tspan></text>
+      </svg>
+    </div>
+  </div>
+
+</div>
+
+<!-- ───────────── STACKED LOCKUP + APP ICON ───────────── -->
+<div class="row">
+
+  <div class="card" id="card-stacked">
+    <button class="dl" data-download="stacked" data-ext="svg">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2v8M4 8l4 4 4-4M2 14h12"/></svg>
+      SVG
+    </button>
+    <div class="label">Stacked lockup</div>
+    <div class="logo-box square" style="min-width:200px;min-height:200px;">
+      <svg width="200" height="200" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" class="exportable" data-name="stacked">
+        <!-- wordmark: "true" white + "qty" red, centred -->
+        <text x="100" y="110" text-anchor="middle"
+              font-family="Inter,'Segoe UI',system-ui,sans-serif"
+              font-weight="800" font-size="44" letter-spacing="-1.2" fill="#ffffff">true<tspan fill="#e60012">qty</tspan></text>
+      </svg>
+    </div>
+  </div>
+
+  <div class="card" id="card-app-icon">
+    <button class="dl" data-download="app-icon" data-ext="svg">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2v8M4 8l4 4 4-4M2 14h12"/></svg>
+      SVG
+    </button>
+    <div class="label">App icon · 1:1</div>
+    <div class="logo-box square">
+      <svg width="120" height="120" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" class="exportable" data-name="app-icon">
+        <defs>
+          <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#ff2b3a"/>
+            <stop offset="1" stop-color="#c4000f"/>
+          </linearGradient>
+        </defs>
+        <rect width="120" height="120" rx="28" fill="url(#g1)"/>
+        <!-- pure wordmark inside the icon -->
+        <text x="60" y="72" text-anchor="middle"
+              font-family="Inter,'Segoe UI',system-ui,sans-serif"
+              font-weight="800" font-size="28" letter-spacing="-1.2" fill="#ffffff">true<tspan fill="#ffffff">qty</tspan></text>
+      </svg>
+    </div>
+  </div>
+
+</div>
+
+<!-- ───────────── COLOR SYSTEM ───────────── -->
+<div class="card" style="max-width:800px; width:100%;">
+  <div class="label" style="margin-bottom:8px;">Color system · click to copy</div>
+  <div class="swatches">
+    <div class="swatch" data-copy="#000000" data-name="Ink">
+      <div class="color" style="background:#000000;"></div>
+      <div class="meta">
+        <div><div class="hex">#000000</div><div class="name">Ink</div></div>
+        <div class="copy-ic">⧉</div>
+      </div>
+    </div>
+    <div class="swatch" data-copy="#e60012" data-name="Signal Red">
+      <div class="color" style="background:#e60012;"></div>
+      <div class="meta">
+        <div><div class="hex">#E60012</div><div class="name">Signal Red</div></div>
+        <div class="copy-ic">⧉</div>
+      </div>
+    </div>
+    <div class="swatch" data-copy="#ffffff" data-name="Canvas">
+      <div class="color" style="background:#ffffff;border:1px solid #21262d;"></div>
+      <div class="meta">
+        <div><div class="hex">#FFFFFF</div><div class="name">Canvas</div></div>
+        <div class="copy-ic">⧉</div>
+      </div>
+    </div>
+    <div class="swatch" data-copy="#f5f6f8" data-name="Surface">
+      <div class="color" style="background:#f5f6f8;border:1px solid #21262d;"></div>
+      <div class="meta">
+        <div><div class="hex">#F5F6F8</div><div class="name">Surface</div></div>
+        <div class="copy-ic">⧉</div>
+      </div>
+    </div>
+    <div class="swatch" data-copy="#8a8f98" data-name="Muted">
+      <div class="color" style="background:#8a8f98;"></div>
+      <div class="meta">
+        <div><div class="hex">#8A8F98</div><div class="name">Muted</div></div>
+        <div class="copy-ic">⧉</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────── TYPOGRAPHY ───────────── -->
+<div class="card type-card">
+  <div class="label" style="margin-bottom:8px;">Typography · click to copy CSS</div>
+
+  <div class="type-row">
+    <div class="desc">Display / Wordmark — Inter ExtraBold 800 · tracking -1.2</div>
+    <div class="preview" style="font-size:42px;font-weight:800;letter-spacing:-1.2px;">true<span class="red">qty</span></div>
+    <button class="copy-font" data-copy-font="display">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="10" height="10" rx="1.5"/><path d="M6 6h4M6 9h4"/></svg>
+      Copy CSS
+    </button>
+  </div>
+
+  <div class="type-row">
+    <div class="desc">Heading — Inter Bold 700 · tracking -0.5</div>
+    <div class="preview" style="font-size:28px;font-weight:700;letter-spacing:-0.5px;">Configuration without compromise</div>
+    <button class="copy-font" data-copy-font="heading">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="10" height="10" rx="1.5"/><path d="M6 6h4M6 9h4"/></svg>
+      Copy CSS
+    </button>
+  </div>
+
+  <div class="type-row">
+    <div class="desc">Body — Inter Regular 400 · tracking 0</div>
+    <div class="preview" style="font-size:15px;font-weight:400;color:#8b949e;max-width:600px;">Modular ERP built from composable modules. Configure, connect, and scale your operations.</div>
+    <button class="copy-font" data-copy-font="body">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="10" height="10" rx="1.5"/><path d="M6 6h4M6 9h4"/></svg>
+      Copy CSS
+    </button>
+  </div>
+</div>
+
+<!-- toast -->
+<div class="toast" id="toast">Copied!</div>
+
+<script>
+  /* ---------- Toast helper ---------- */
+  const toast = document.getElementById('toast');
+  let toastTimer;
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 1600);
+  }
+
+  /* ---------- Clipboard helper (with fallback) ---------- */
+  async function copyText(text, label) {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(label + ' copied ✓');
+    } catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast(label + ' copied ✓'); }
+      catch (err) { showToast('Copy failed'); }
+      document.body.removeChild(ta);
+    }
+  }
+
+  /* ---------- Color swatch copy ---------- */
+  document.querySelectorAll('.swatch').forEach(sw => {
+    sw.addEventListener('click', () => {
+      const hex = sw.dataset.copy;
+      const name = sw.dataset.name;
+      copyText(hex, name + ' (' + hex + ')');
+    });
+  });
+
+  /* ---------- Font CSS copy ---------- */
+  const fontCSS = {
+    display: `font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;\nfont-weight: 800;\nletter-spacing: -1.2px;`,
+    heading: `font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;\nfont-weight: 700;\nletter-spacing: -0.5px;`,
+    body:    `font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;\nfont-weight: 400;\nletter-spacing: 0;`
+  };
+  document.querySelectorAll('.copy-font').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.copyFont;
+      copyText(fontCSS[key], 'Font CSS');
+    });
+  });
+
+  /* ---------- Download SVG ---------- */
+  function downloadSVG(svgEl, filename) {
+    const clone = svgEl.cloneNode(true);
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    const vb = clone.getAttribute('viewBox');
+    if (vb && !clone.getAttribute('width')) {
+      const parts = vb.split(' ');
+      clone.setAttribute('width', parts[2]);
+      clone.setAttribute('height', parts[3]);
+    }
+    const data = new XMLSerializer().serializeToString(clone);
+    const blob = new Blob([data], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename + '.svg';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast(filename + '.svg downloaded ✓');
+  }
+
+  document.querySelectorAll('.dl').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const name = btn.dataset.download;
+      const card = btn.closest('.card');
+      const svg = card.querySelector('svg.exportable');
+      if (svg) downloadSVG(svg, 'trueqty-' + name);
+    });
+  });
+</script>
+
+</body>
+</html>
