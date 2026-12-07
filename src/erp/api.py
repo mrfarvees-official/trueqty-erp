@@ -71,6 +71,14 @@ def create_app() -> FastAPI:
             ensure_default_settings(session)
             session.commit()
 
+    @application.on_event("shutdown")
+    def dispose_database_pools() -> None:
+        from erp.db import dispose_global_engine
+        from erp.tenant_db import dispose_tenant_engines
+
+        dispose_tenant_engines()
+        dispose_global_engine()
+
     @application.get("/health")
     @application.get(f"{API_PREFIX}/health")
     def health():
