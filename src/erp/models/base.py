@@ -29,14 +29,29 @@ class SoftDeleteMixin:
         self.deleted_at = None
 
 
+NAMING_CONVENTION = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+
 class Base(DeclarativeBase, TimestampMixin):
-    metadata = MetaData(naming_convention={
-        "ix": "ix_%(column_0_label)s",
-        "uq": "uq_%(table_name)s_%(column_0_name)s",
-        "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
-        "pk": "pk_%(table_name)s",
-    })
-    
+    """Metadata for the shared control-plane database."""
+
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+    id: Mapped[int] = mapped_column(
+        BigInteger, Identity(), primary_key=True, sort_order=-100
+    )
+
+
+class IsolatedBase(DeclarativeBase, TimestampMixin):
+    """Metadata for the schema installed independently in each tenant database."""
+
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
     id: Mapped[int] = mapped_column(
         BigInteger, Identity(), primary_key=True, sort_order=-100
     )

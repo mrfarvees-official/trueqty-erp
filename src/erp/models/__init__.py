@@ -1,4 +1,4 @@
-from .base import Base, SoftDeleteMixin, TimestampMixin
+from .base import Base, IsolatedBase, SoftDeleteMixin, TimestampMixin
 from .enums import AccountStatus
 
 # Tenancy Models
@@ -6,22 +6,16 @@ from .tenancy.user import Role, User
 from .tenancy.session import UserSession
 from .tenancy.company import Company
 from .tenancy.branch import Branch
-from .tenancy.contact import Contact
-from .tenancy.department import Department
-from .tenancy.team import Team
-from .tenancy.member import Member
+from .tenancy.business import Business
 from .tenancy.setting import Setting, DEFAULT_SETTINGS, ensure_default_settings, get_setting, set_setting, delete_setting
 
-# Business Catalog Model
-from .catalog.business import Business
-from .catalog.feature import Feature
-from .catalog.feature_enabled import FeaturesEnabled
-from .catalog.feature_cost import FeaturesCost
-from .catalog.package import Package
-from .catalog.package_features import PackageFeatures
+# Isolated tenant data has independent SQLAlchemy metadata.
+from .isolated import Contact, Department, Team, Member
+from .isolated import Feature, FeaturesEnabled, FeaturesCost, Package, PackageFeatures
 
 __all__ = [
     "Base",
+    "IsolatedBase",
     "SoftDeleteMixin",
     "TimestampMixin",
     "AccountStatus",

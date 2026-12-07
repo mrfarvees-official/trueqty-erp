@@ -1,11 +1,11 @@
-from sqlalchemy import String, ForeignKey, UniqueConstraint, Index
+from sqlalchemy import String, ForeignKey, UniqueConstraint
 from sqlalchemy.dialects.postgresql import ENUM
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..base import Base, SoftDeleteMixin
 from ..enums import AccountStatus
 from .company import Company
-from ..catalog.business import Business
+from .business import Business
 
 
 class Role(Base, SoftDeleteMixin):
@@ -27,7 +27,7 @@ class User(Base, SoftDeleteMixin):
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
     branch_id: Mapped[int] = mapped_column(ForeignKey("branches.id"), index=True)
     business_id: Mapped[int | None] = mapped_column(
-        ForeignKey("businesses.id", ondelete="CASCADE"), index=True, nullable=True
+        ForeignKey("businesses.id", ondelete="SET NULL"), index=True, nullable=True
     )
     role_id: Mapped[int | None] = mapped_column(ForeignKey("roles.id"), index=True, nullable=True)
     email: Mapped[str] = mapped_column(String(255), unique=True)
