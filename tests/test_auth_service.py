@@ -8,8 +8,8 @@ from sqlalchemy import BigInteger
 
 from erp import auth
 from erp.models import AccountStatus, Base, Branch, Company, Role, User, UserSession
-from erp.models.tanancy.branch import BranchStatus
-from erp.models.tanancy.company import CompanyStatus
+from erp.models.tenancy.branch import BranchStatus
+from erp.models.tenancy.company import CompanyStatus
 
 
 @compiles(BigInteger, "sqlite")

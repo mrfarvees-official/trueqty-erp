@@ -36,3 +36,43 @@ the browser send requests with credentials enabled. Cookie and session limits
 are controlled by the `COOKIE_*` and `SESSION_*` variables in `.env.example`.
 The `erp seed` command requires `ERP_SEED_ADMIN_PASSWORD` from `.env` and does
 not print the password.
+
+## Database-per-tenant setup
+
+`DATABASE_URL` names the shared control-plane PostgreSQL database. Authentication
+users, roles, sessions, settings, and the `Business` database registry remain in
+that database. Tenant-owned entities live under `erp.models.isolated` and use a
+separate SQLAlchemy metadata collection installed into every tenant database.
+`companies` and `branches` remain in the control plane because login identity
+and existing user references depend on them.
+
+The control plane stores a validated `database_name` per business. Tenant URLs
+are built by replacing the database component of `DATABASE_URL`; credentials
+remain in environment configuration and are never stored in tenant rows. Tenant
+databases must be provisioned on that PostgreSQL server and granted to the
+configured database user. Migration `0008` registers existing companies as
+`tenant_<company_id>` and assigns existing users to their registered business.
+
+Configure `TENANT_ENGINE_CACHE_SIZE`, `TENANT_DB_POOL_SIZE`,
+`TENANT_DB_MAX_OVERFLOW`, and `TENANT_DB_POOL_TIMEOUT` in `.env`. The cache is
+bounded and disposes evicted engines. With the example settings, the application
+can hold up to 32 tenant pools, each with two base connections and up to three
+overflow connections.
+
+Migration commands keep central and isolated schemas separate:
+
+```sh
+erp up                         # shared control-plane migrations
+erp makemigration tenant_schema --scope tenant --bootstrap
+erp up --scope tenants         # apply tenant migrations to registered DBs
+erp up --scope all             # central migrations, then every tenant DB
+erp status --scope tenants     # per-tenant checksums and pending state
+```
+
+Future tenant migration diffs use a registered, reachable tenant as the schema
+comparison target: `erp makemigration add_field --scope tenant --tenant-id 1`.
+Each tenant database has its own `schema_migrations` table. `--scope all` reports
+every tenant failure and exits unsuccessfully if any tenant cannot be migrated.
+Provision tenant databases before applying tenant migrations; the migration
+runner does not create PostgreSQL databases because that requires elevated
+server privileges.

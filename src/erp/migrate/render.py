@@ -5,6 +5,7 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import Text
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.schema import MetaData
 
 
 def _walk_ops(operation):
@@ -89,3 +90,10 @@ def render_migration(diff) -> str:
                 "FOR EACH ROW EXECUTE FUNCTION set_updated_at();\n"
             )
     return "-- generated, review before applying\n\n" + _deduplicate_index_statements(output.getvalue())
+
+
+def render_initial_migration(metadata: MetaData) -> str:
+    """Render a complete initial schema from a declarative metadata collection."""
+    from erp.migrate.diff import initial_migration_operations
+
+    return render_migration(initial_migration_operations(metadata))

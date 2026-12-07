@@ -16,3 +16,8 @@
   credential or database URL overrides.
 - For browser clients on a different site, use HTTPS, `COOKIE_SAMESITE=none`,
   `COOKIE_SECURE=true`, explicit `CORS_ORIGINS`, and credentialed requests.
+- Keep authentication, tenant registration, and tenant database names in the
+  shared `tenancy` models. Tenant-owned records belong under `models/isolated`
+  and must use isolated metadata with no foreign keys to global tables.
+- Tenant database credentials come from shared `.env` database credentials;
+  only the validated database name belongs in the central tenant registry.

@@ -8,3 +8,7 @@ updated with non-secret configuration defaults.
 
 Seed credentials and the database URL must come from `.env`; do not add command-
 line overrides, built-in password fallbacks, or password output.
+
+Keep auth and tenant registration in shared `models/tenancy`; tenant-owned
+models belong in `models/isolated` with isolated metadata and no cross-database
+foreign keys. Tenant database credentials come from shared `.env` settings.
