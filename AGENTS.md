@@ -21,3 +21,14 @@
   and must use isolated metadata with no foreign keys to global tables.
 - Tenant database credentials come from shared `.env` database credentials;
   only the validated database name belongs in the central tenant registry.
+- When a new default row, default setting, or repair for an existing seeded
+  database/table is needed, add an idempotent ensure routine to `src/erp/backfill.py`.
+  Do not rely only on fresh-install seed code. `erp backfill [company]` must
+  apply central migrations, ensure missing shared defaults, provision a missing
+  tenant database when database permissions allow it, apply that tenant's
+  migrations, and run tenant default repairs. `erp backfill` performs this for
+  every registered company and reports failures.
+- Tenant SQL migrations belong in `migrations/tenants/*.sql`, are generated
+  with `erp makemigration tenant <name>`, and are applied with
+  `erp up tenant [company]`. Keep backfills idempotent and preserve existing
+  user-managed values.

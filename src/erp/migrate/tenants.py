@@ -1,11 +1,11 @@
 """Apply and inspect tenant migrations one registered database at a time."""
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from erp.db import get_session_factory
-from erp.models import Business
+from erp.models import Business, Company
 from erp.config import get_sqlalchemy_url
 from erp.tenant_db import TenantDatabaseConfigurationError, tenant_database_url
 
@@ -51,18 +51,84 @@ def tenant_database_for_id(tenant_id: int) -> tuple[str, str]:
     raise TenantMigrationFailures([f"tenant {tenant_id}: not registered"])
 
 
+def tenant_for_company(company_key: str) -> tuple[int, str, str, int]:
+    """Resolve a company by numeric ID or exact name and return its tenant registry row."""
+    try:
+        with get_session_factory()() as session:
+            query = select(Company)
+            if company_key.isdecimal():
+                query = query.where(Company.id == int(company_key))
+            else:
+                query = query.where(Company.name == company_key)
+            company = session.scalar(query)
+            if company is None:
+                raise TenantMigrationFailures([f"company {company_key!r}: not found"])
+            businesses = session.scalars(
+                select(Business).where(Business.company_id == company.id).order_by(Business.id)
+            ).all()
+            if len(businesses) != 1:
+                raise TenantMigrationFailures([
+                    f"company {company.id} ({company.name}): expected one registered business, found {len(businesses)}"
+                ])
+            business = businesses[0]
+            return business.id, business.name, business.database_name, company.id
+    except SQLAlchemyError as exc:
+        raise TenantMigrationFailures(["shared database unavailable while resolving company"]) from exc
+
+
+def ensure_tenant_database(base_url: str, database_name: str) -> bool:
+    """Create a missing PostgreSQL database; return True if this call created it."""
+    tenant_database_url(base_url, database_name)  # validate assignment before DDL
+    engine = create_engine(base_url, pool_pre_ping=True)
+    created = False
+    try:
+        with engine.connect() as connection:
+            exists = connection.scalar(
+                text("SELECT 1 FROM pg_database WHERE datname = :name"),
+                {"name": database_name},
+            )
+        if exists:
+            return False
+        preparer = engine.dialect.identifier_preparer
+        quoted_name = preparer.quote(database_name)
+        try:
+            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+                connection.exec_driver_sql(f"CREATE DATABASE {quoted_name}")
+            created = True
+        except SQLAlchemyError:
+            # A concurrent backfill may have created it after our existence check.
+            with engine.connect() as connection:
+                exists = connection.scalar(
+                    text("SELECT 1 FROM pg_database WHERE datname = :name"),
+                    {"name": database_name},
+                )
+            if not exists:
+                raise
+        return created
+    except Exception as exc:
+        raise TenantMigrationFailures(
+            [f"tenant database provisioning failed for configured database {database_name!r}"]
+        ) from exc
+    finally:
+        engine.dispose()
+
+
 def run_tenant_migrations(
     base_url: str,
     directory: Path,
     *,
     dry_run: bool = False,
     tenant_ids: set[int] | None = None,
+    create_missing: bool = False,
 ) -> None:
     tenants = registered_tenants()
     failures: list[str] = []
     selected = [tenant for tenant in tenants if tenant_ids is None or tenant[0] in tenant_ids]
     for tenant_id, name, database_name in selected:
         try:
+            if create_missing:
+                created = ensure_tenant_database(base_url, database_name)
+                print("  created database" if created else "  database exists")
             url = tenant_database_url(base_url, database_name)
             print(f"tenant {tenant_id} ({name}):")
             run_migrations(url, directory, dry_run=dry_run)
@@ -78,6 +144,24 @@ def run_tenant_migrations(
         failures.extend(f"tenant {tenant_id}: not registered" for tenant_id in sorted(missing))
     if failures:
         raise TenantMigrationFailures(failures)
+
+
+def run_company_tenant_migrations(
+    base_url: str,
+    directory: Path,
+    company_key: str,
+    *,
+    create_missing: bool = False,
+    dry_run: bool = False,
+) -> None:
+    tenant_id, name, database_name, _company_id = tenant_for_company(company_key)
+    run_tenant_migrations(
+        base_url,
+        directory,
+        tenant_ids={tenant_id},
+        create_missing=create_missing,
+        dry_run=dry_run,
+    )
 
 
 def tenant_migration_status(

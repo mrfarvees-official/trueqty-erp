@@ -63,16 +63,23 @@ Migration commands keep central and isolated schemas separate:
 
 ```sh
 erp up                         # shared control-plane migrations
-erp makemigration tenant_schema --scope tenant --bootstrap
-erp up --scope tenants         # apply tenant migrations to registered DBs
+erp makemigration tenant tenant_schema --bootstrap
+erp up tenant                  # apply tenant migrations to every company
+erp up tenant 1                # apply tenant migrations to company ID 1
 erp up --scope all             # central migrations, then every tenant DB
 erp status --scope tenants     # per-tenant checksums and pending state
+erp backfill                   # provision missing DBs and repair all companies
+erp backfill 1                 # backfill one company by ID or exact name
 ```
 
-Future tenant migration diffs use a registered, reachable tenant as the schema
-comparison target: `erp makemigration add_field --scope tenant --tenant-id 1`.
-Each tenant database has its own `schema_migrations` table. `--scope all` reports
-every tenant failure and exits unsuccessfully if any tenant cannot be migrated.
-Provision tenant databases before applying tenant migrations; the migration
-runner does not create PostgreSQL databases because that requires elevated
-server privileges.
+Tenant SQL files live in `migrations/tenants/*.sql`. `erp makemigration tenant
+<name>` compares isolated model metadata against a registered tenant database;
+use `--tenant-id` to choose a specific comparison database. A bootstrap schema
+can be generated with `erp makemigration tenant <name> --bootstrap`. Each tenant
+database tracks its own `schema_migrations` table. `erp up tenant [company]`
+applies pending SQL migrations without provisioning databases. `erp backfill
+[company]` first applies central migrations, repairs missing shared defaults,
+creates a missing tenant database when the configured PostgreSQL role has
+permission, applies tenant migrations, and runs idempotent tenant default-data
+repairs from `src/erp/backfill.py`. The no-argument form processes all companies
+and reports failures rather than skipping them.

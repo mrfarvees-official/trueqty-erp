@@ -12,7 +12,8 @@ from erp.migrate.runner import (
     MigrationFailure, applied, checksum, connect, migration_files, run_migrations,
 )
 from erp.migrate.tenants import (
-    TenantMigrationFailures, run_tenant_migrations, tenant_database_for_id,
+    TenantMigrationFailures, run_tenant_migrations, run_company_tenant_migrations,
+    registered_tenants, tenant_database_for_id,
     tenant_migration_status,
 )
 from erp.models import Base, IsolatedBase
@@ -39,7 +40,7 @@ def cmd_status(args):
                 print(f"[{mark}] {path.name}")
         return
 
-    directory = args.dir or Path("migrations") / "tenant"
+    directory = args.dir or Path("migrations") / "tenants"
     try:
         statuses = tenant_migration_status(get_sqlalchemy_url(), directory)
     except TenantMigrationFailures as exc:
@@ -52,9 +53,21 @@ def cmd_status(args):
 
 def cmd_up(args):
     central_dir = args.dir or Path("migrations")
-    tenant_dir = Path("migrations") / "tenant" if args.dir is None else args.dir / "tenant"
+    tenant_dir = Path("migrations") / "tenants" if args.dir is None else args.dir / "tenants"
     try:
-        if args.scope in {"central", "all"}:
+        if args.target == "tenant":
+            if args.company:
+                run_company_tenant_migrations(
+                    get_sqlalchemy_url(), tenant_dir, args.company, dry_run=args.dry_run
+                )
+            else:
+                run_tenant_migrations(get_sqlalchemy_url(), tenant_dir, dry_run=args.dry_run)
+            return
+        elif args.target is not None:
+            raise SystemExit("usage: erp up [tenant [company]]")
+        elif args.company is not None:
+            raise SystemExit("company may only be supplied as: erp up tenant <company>")
+        elif args.scope in {"central", "all"}:
             run_migrations(get_sqlalchemy_url(), central_dir, args.dry_run)
         if args.scope in {"tenants", "all"}:
             run_tenant_migrations(
@@ -65,22 +78,37 @@ def cmd_up(args):
 
 
 def cmd_makemigration(args):
-    if args.scope == "tenant":
-        directory = (args.dir or Path("migrations")) / "tenant"
+    name_parts = args.name
+    if name_parts and name_parts[0] == "tenant":
+        if len(name_parts) != 2:
+            raise SystemExit("usage: erp makemigration tenant <name>")
+        name, scope = name_parts[1], "tenant"
+    else:
+        if len(name_parts) != 1:
+            raise SystemExit("usage: erp makemigration <name> [--scope tenant]")
+        name, scope = name_parts[0], args.scope
+    if scope == "tenant":
+        directory = (args.dir or Path("migrations")) / "tenants"
         if args.bootstrap:
             if migration_files(directory):
                 raise SystemExit("tenant migrations already exist; remove --bootstrap")
             path = write_migration(
                 directory,
-                args.name,
+                name,
                 render_initial_migration(IsolatedBase.metadata),
             )
             print(f"created {path}")
             return
-        if args.tenant_id is None:
-            raise SystemExit("--tenant-id is required for tenant migration generation")
         try:
-            _name, database_name = tenant_database_for_id(args.tenant_id)
+            tenant_id = args.tenant_id
+            if tenant_id is None:
+                tenants = registered_tenants()
+                if not tenants:
+                    raise TenantMigrationFailures(
+                        ["no registered tenant database is available for schema comparison"]
+                    )
+                tenant_id = tenants[0][0]
+            _name, database_name = tenant_database_for_id(tenant_id)
             url = tenant_database_url(get_sqlalchemy_url(), database_name)
         except TenantMigrationFailures as exc:
             raise SystemExit(str(exc)) from None
@@ -107,7 +135,7 @@ def cmd_makemigration(args):
         print("no model changes detected")
         return
     sql = render_migration(diff)
-    path = write_migration(directory, args.name, sql)
+    path = write_migration(directory, name, sql)
     print(f"created {path}")
 
 
@@ -249,6 +277,20 @@ def cmd_settings_init(_args):
     print(f"Ensured {len(DEFAULT_SETTINGS)} default settings")
 
 
+def cmd_backfill(args):
+    from erp.backfill import backfill
+
+    try:
+        backfill(
+            args.company,
+            base_url=get_sqlalchemy_url(),
+            migrations_dir=args.dir or Path("migrations") / "tenants",
+            central_migrations_dir=Path("migrations"),
+        )
+    except Exception as exc:
+        raise SystemExit(str(exc)) from None
+
+
 def main(argv=None):
     load_config()
     program = Path(sys.argv[0]).stem.lower()
@@ -269,10 +311,12 @@ def main(argv=None):
     p_up = sub.add_parser("up", help="apply pending migrations")
     p_up.add_argument("--dry-run", action="store_true")
     p_up.add_argument("--scope", choices=("central", "tenants", "all"), default="central")
+    p_up.add_argument("target", nargs="?")
+    p_up.add_argument("company", nargs="?")
     p_up.set_defaults(func=cmd_up)
 
     p_make = sub.add_parser("makemigration", help="generate SQL from model changes")
-    p_make.add_argument("name")
+    p_make.add_argument("name", nargs="+")
     p_make.add_argument("--scope", choices=("central", "tenant"), default="central")
     p_make.add_argument("--tenant-id", type=int)
     p_make.add_argument("--bootstrap", action="store_true")
@@ -285,6 +329,10 @@ def main(argv=None):
     settings_sub = p_settings.add_subparsers(dest="settings_command", required=True)
     p_settings_init = settings_sub.add_parser("init", help="insert any missing default settings")
     p_settings_init.set_defaults(func=cmd_settings_init)
+
+    p_backfill = sub.add_parser("backfill", help="provision tenant databases and repair defaults")
+    p_backfill.add_argument("company", nargs="?")
+    p_backfill.set_defaults(func=cmd_backfill)
 
     args = parser.parse_args(argv)
     args.func(args)

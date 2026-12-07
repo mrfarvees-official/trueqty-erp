@@ -12,3 +12,12 @@ line overrides, built-in password fallbacks, or password output.
 Keep auth and tenant registration in shared `models/tenancy`; tenant-owned
 models belong in `models/isolated` with isolated metadata and no cross-database
 foreign keys. Tenant database credentials come from shared `.env` settings.
+
+Put idempotent repairs for missing defaults in `src/erp/backfill.py`, including
+defaults needed by existing or seeded databases/tables. `erp backfill [company]`
+applies central migrations, provisions a missing tenant database when permitted,
+applies tenant migrations, and repairs defaults; without a company it processes
+all registered companies and reports failures. Preserve existing user-managed
+values. Tenant migration SQL files belong in `migrations/tenants/*.sql` and are
+generated with `erp makemigration tenant <name>` and applied with
+`erp up tenant [company]`.

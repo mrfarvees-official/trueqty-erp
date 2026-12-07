@@ -67,6 +67,62 @@ def test_tenant_url_uses_database_name_and_rejects_unsafe_names():
         tenant_database_url(BASE_URL, "central")
 
 
+def test_tenant_database_backfill_creates_only_when_missing(monkeypatch):
+    from erp.migrate import tenants
+
+    class Connection:
+        def __init__(self, database_exists):
+            self.database_exists = database_exists
+            self.sql = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def execution_options(self, **_kwargs):
+            return self
+
+        def scalar(self, *_args, **_kwargs):
+            return 1 if self.database_exists else None
+
+        def exec_driver_sql(self, statement):
+            self.sql.append(statement)
+
+    class Engine:
+        class Dialect:
+            class Preparer:
+                @staticmethod
+                def quote(name):
+                    return f'"{name}"'
+
+            identifier_preparer = Preparer()
+
+        dialect = Dialect()
+
+        def __init__(self, exists):
+            self.connection = Connection(exists)
+            self.calls = 0
+
+        def connect(self):
+            self.calls += 1
+            return self.connection
+
+        def dispose(self):
+            pass
+
+    engine = Engine(exists=False)
+    monkeypatch.setattr(tenants, "create_engine", lambda *_args, **_kwargs: engine)
+    assert tenants.ensure_tenant_database(BASE_URL, "tenant_8") is True
+    assert engine.connection.sql == ['CREATE DATABASE "tenant_8"']
+
+    existing = Engine(exists=True)
+    monkeypatch.setattr(tenants, "create_engine", lambda *_args, **_kwargs: existing)
+    assert tenants.ensure_tenant_database(BASE_URL, "tenant_8") is False
+    assert existing.connection.sql == []
+
+
 def test_tenant_resolution_uses_only_authenticated_user_business_context():
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
@@ -250,7 +306,7 @@ def test_tenant_migration_failures_are_reported_and_other_tenants_continue(monke
 
     monkeypatch.setattr(tenant_migrations, "run_migrations", fake_run)
     with pytest.raises(tenant_migrations.TenantMigrationFailures) as error:
-        tenant_migrations.run_tenant_migrations(BASE_URL, Path("migrations/tenant"))
+        tenant_migrations.run_tenant_migrations(BASE_URL, Path("migrations/tenants"))
 
     assert applied == ["tenant_a", "tenant_b"]
     assert "tenant 1 (A)" in str(error.value)
