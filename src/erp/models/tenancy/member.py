@@ -2,8 +2,8 @@ from sqlalchemy import String, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from erp.models.base import Base, SoftDeleteMixin
-from erp.models.tanancy.user import User
-from erp.models.tanancy.team import Team
+from erp.models.tenancy.user import User
+from erp.models.tenancy.team import Team
 
 class Member(Base, SoftDeleteMixin):
     __tablename__ = 'members'

@@ -15,13 +15,6 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "app.name": "TrueQty ERP",
     "desktop.startup_minimum_ms": 2800,
     "desktop.maximize_main_window": True,
-    "auth.remember_ttl_days": 30,
-    "auth.session_ttl_hours": 12,
-    "auth.user_idle_timeout_hours": 2,
-    "auth.admin_idle_timeout_minutes": 30,
-    "auth.reauth_window_minutes": 10,
-    "api.cookie_secure": True,
-    "api.cors_origins": ["http://localhost:3000", "http://localhost:5173"],
 }
 
 

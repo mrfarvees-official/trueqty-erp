@@ -5,6 +5,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from ..base import Base, SoftDeleteMixin
 from ..enums import AccountStatus
 from .company import Company
+from ..catalog.business import Business
 
 
 class Role(Base, SoftDeleteMixin):
@@ -25,6 +26,9 @@ class User(Base, SoftDeleteMixin):
 
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
     branch_id: Mapped[int] = mapped_column(ForeignKey("branches.id"), index=True)
+    business_id: Mapped[int | None] = mapped_column(
+        ForeignKey("businesses.id", ondelete="CASCADE"), index=True, nullable=True
+    )
     role_id: Mapped[int | None] = mapped_column(ForeignKey("roles.id"), index=True, nullable=True)
     email: Mapped[str] = mapped_column(String(255), unique=True)
     username: Mapped[str] = mapped_column(String(255))
@@ -39,4 +43,5 @@ class User(Base, SoftDeleteMixin):
     )
     
     company: Mapped["Company"] = relationship()
+    business: Mapped["Business | None"] = relationship()
     role: Mapped[Role | None] = relationship(foreign_keys=[role_id])

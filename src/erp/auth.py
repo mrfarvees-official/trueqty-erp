@@ -1,4 +1,5 @@
 """Authentication rules shared by the desktop client and HTTP routes."""
+import os
 import secrets
 from datetime import datetime, timedelta, timezone
 import hashlib
@@ -9,15 +10,30 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, object_session
 
 from erp.models import AccountStatus, User, UserSession
-from erp.models.tanancy.setting import DEFAULT_SETTINGS, get_setting
+from erp.config import load_config
 
 ph = PasswordHasher()
 DUMMY_HASH = ph.hash("not-a-real-password")
-REMEMBER_TTL = timedelta(days=DEFAULT_SETTINGS["auth.remember_ttl_days"])
-NORMAL_TTL = timedelta(hours=DEFAULT_SETTINGS["auth.session_ttl_hours"])
-IDLE_USER = timedelta(hours=DEFAULT_SETTINGS["auth.user_idle_timeout_hours"])
-IDLE_ADMIN = timedelta(minutes=DEFAULT_SETTINGS["auth.admin_idle_timeout_minutes"])
-REAUTH_WINDOW = timedelta(minutes=DEFAULT_SETTINGS["auth.reauth_window_minutes"])
+
+
+def _env_positive_int(name: str) -> int:
+    load_config()
+    try:
+        value = int(os.environ[name])
+    except ValueError as exc:
+        raise RuntimeError(f"{name} must be a positive integer") from exc
+    except KeyError as exc:
+        raise RuntimeError(f"Set {name} in .env") from exc
+    if value <= 0:
+        raise RuntimeError(f"{name} must be a positive integer")
+    return value
+
+
+REMEMBER_TTL = timedelta(days=_env_positive_int("SESSION_REMEMBER_TTL_DAYS"))
+NORMAL_TTL = timedelta(hours=_env_positive_int("SESSION_TTL_HOURS"))
+IDLE_USER = timedelta(hours=_env_positive_int("SESSION_IDLE_TIMEOUT_HOURS"))
+IDLE_ADMIN = timedelta(minutes=_env_positive_int("ADMIN_SESSION_IDLE_TIMEOUT_MINUTES"))
+REAUTH_WINDOW = timedelta(minutes=_env_positive_int("SESSION_REAUTH_WINDOW_MINUTES"))
 
 
 class AuthError(Exception):
@@ -42,9 +58,7 @@ def create_session(db: Session, user: User, remember: bool,
                    ) -> tuple[UserSession, str]:
     remember = bool(remember and not is_admin(user))
     created = now()
-    ttl = timedelta(days=int(get_setting(db, "auth.remember_ttl_days", 30))) if remember else timedelta(
-        hours=int(get_setting(db, "auth.session_ttl_hours", 12))
-    )
+    ttl = REMEMBER_TTL if remember else NORMAL_TTL
     token = secrets.token_urlsafe(32)
     session = UserSession(
         user_id=user.id,
@@ -90,11 +104,7 @@ def resume(db: Session, token: str) -> User:
     user = session.user
     if user is None or user.deleted_at is not None or user.status != AccountStatus.active:
         raise AuthError("Account unavailable")
-    idle_limit = (
-        timedelta(minutes=int(get_setting(db, "auth.admin_idle_timeout_minutes", 30)))
-        if is_admin(user)
-        else timedelta(hours=int(get_setting(db, "auth.user_idle_timeout_hours", 2)))
-    )
+    idle_limit = IDLE_ADMIN if is_admin(user) else IDLE_USER
     if (is_admin(user) or not session.remember) and now() - session.last_seen_at > idle_limit:
         session.revoked_at = now()
         db.commit()
@@ -145,7 +155,4 @@ def is_fresh(session: UserSession) -> bool:
     if session.reauth_at is None:
         return False
     db = object_session(session)
-    minutes = int(get_setting(db, "auth.reauth_window_minutes", 10)) if db else int(
-        DEFAULT_SETTINGS["auth.reauth_window_minutes"]
-    )
-    return now() - session.reauth_at <= timedelta(minutes=minutes)
+    return now() - session.reauth_at <= REAUTH_WINDOW

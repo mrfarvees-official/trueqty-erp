@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from erp import auth
 from erp.models import User, UserSession
-from erp.routes.auth.security import COOKIE, cookie_secure
+from erp.routes.auth.security import COOKIE, cookie_secure, cookie_samesite
 
 
 def create_session(db: Session, user: User, remember: bool,
@@ -14,7 +14,7 @@ def create_session(db: Session, user: User, remember: bool,
         request.headers.get("user-agent"),
     )
     response.set_cookie(
-        COOKIE, token, httponly=True, secure=cookie_secure(db), samesite="lax", path="/",
+        COOKIE, token, httponly=True, secure=cookie_secure(), samesite=cookie_samesite(), path="/",
         max_age=int((session.expires_at - auth.now()).total_seconds()) if session.remember else None,
     )
     return session

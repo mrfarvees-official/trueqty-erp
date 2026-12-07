@@ -4,7 +4,7 @@ from sqlalchemy import DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..base import Base
-
+from .user import User
 
 class UserSession(Base):
     __tablename__ = "user_sessions"

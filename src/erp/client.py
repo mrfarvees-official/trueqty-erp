@@ -6,7 +6,7 @@ from sqlalchemy import text
 
 from erp.db import get_session_factory
 from erp.routes.auth.schemas import LoginResult, UserOut, user_out
-from erp.models.tanancy.setting import ensure_default_settings
+from erp.models.tenancy.setting import ensure_default_settings
 
 
 class ErpClient(Protocol):

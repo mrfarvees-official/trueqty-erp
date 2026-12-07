@@ -2,6 +2,10 @@ from sqlalchemy import String, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..base import Base, SoftDeleteMixin
+from .company import Company
+from .branch import Branch
+from .user import User
+
 class Contact(Base, SoftDeleteMixin):
     __tablename__ = 'contact'
     

@@ -16,7 +16,7 @@ def cmd_new(args):
 
 
 def cmd_status(args):
-    with connect(get_sqlalchemy_url(args.database_url)) as conn:
+    with connect(get_sqlalchemy_url()) as conn:
         done = applied(conn)
         for path in migration_files(args.dir):
             if path.name not in done:
@@ -29,11 +29,11 @@ def cmd_status(args):
 
 
 def cmd_up(args):
-    run_migrations(get_sqlalchemy_url(args.database_url), args.dir, args.dry_run)
+    run_migrations(get_sqlalchemy_url(), args.dir, args.dry_run)
 
 
 def cmd_makemigration(args):
-    url = get_sqlalchemy_url(args.database_url)
+    url = get_sqlalchemy_url()
     with connect(url) as conn:
         done = applied(conn)
         paths = migration_files(args.dir)
@@ -62,16 +62,27 @@ def cmd_seed(args):
     from erp.auth import ph
     from erp.db import get_session_factory
     from erp.models import AccountStatus, Branch, Company, Role, User
-    from erp.models.tanancy.setting import DEFAULT_SETTINGS, ensure_default_settings
-    from erp.models.tanancy.branch import BranchStatus
-    from erp.models.tanancy.company import CompanyStatus
+    from erp.models.tenancy.setting import DEFAULT_SETTINGS, ensure_default_settings
+    from erp.models.tenancy.branch import BranchStatus
+    from erp.models.tenancy.company import CompanyStatus
 
-    company_name = "TrueQty Demo Company"
-    branch_name = "Head Office"
-    branch_address = "1 Demo Street"
-    email = "admin@trueqty.local"
-    username = "admin"
-    password = args.admin_password
+    company_name = os.environ["ERP_SEED_COMPANY_NAME"]
+    branch_name = os.environ["ERP_SEED_BRANCH_NAME"]
+    branch_address = os.environ["ERP_SEED_BRANCH_ADDRESS"]
+    email = os.environ.get("ERP_SEED_ADMIN_EMAIL", "").strip()
+    username = os.environ.get("ERP_SEED_ADMIN_USERNAME", "").strip()
+    password = os.environ.get("ERP_SEED_ADMIN_PASSWORD", "")
+    missing_seed_credentials = [
+        name for name, value in (
+            ("ERP_SEED_ADMIN_EMAIL", email),
+            ("ERP_SEED_ADMIN_USERNAME", username),
+            ("ERP_SEED_ADMIN_PASSWORD", password),
+        ) if not value
+    ]
+    if missing_seed_credentials:
+        raise RuntimeError(
+            "Set " + ", ".join(missing_seed_credentials) + " in .env before running erp seed"
+        )
     created_admin = False
 
     with get_session_factory()() as db:
@@ -146,15 +157,13 @@ def cmd_seed(args):
     print(f"Ensured {len(DEFAULT_SETTINGS)} default settings")
     print(f"Admin username: {username}")
     print(f"Admin email: {email}")
-    if created_admin:
-        print(f"Admin password: {password}")
-    else:
+    if not created_admin:
         print("Admin already existed; its password was not changed.")
 
 
 def cmd_settings_init(_args):
     from erp.db import get_session_factory
-    from erp.models.tanancy.setting import DEFAULT_SETTINGS, ensure_default_settings
+    from erp.models.tenancy.setting import DEFAULT_SETTINGS, ensure_default_settings
 
     with get_session_factory()() as db:
         ensure_default_settings(db)
@@ -168,7 +177,6 @@ def main(argv=None):
     if program not in {"erp", "mytool"}:
         program = "erp"
     parser = argparse.ArgumentParser(prog=program)
-    parser.add_argument("--database-url", default=os.environ.get("DATABASE_URL"))
     parser.add_argument("--dir", type=Path, default=Path("migrations"))
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -187,11 +195,6 @@ def main(argv=None):
     p_make.set_defaults(func=cmd_makemigration)
 
     p_seed = sub.add_parser("seed", help="create a demo company and admin user")
-    p_seed.add_argument(
-        "--admin-password",
-        default=os.environ.get("ERP_SEED_ADMIN_PASSWORD", "ChangeMe123!"),
-        help="initial admin password (or set ERP_SEED_ADMIN_PASSWORD)",
-    )
     p_seed.set_defaults(func=cmd_seed)
 
     p_settings = sub.add_parser("settings", help="manage application settings")

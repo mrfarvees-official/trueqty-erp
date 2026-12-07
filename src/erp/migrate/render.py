@@ -1,4 +1,5 @@
 from io import StringIO
+import re
 
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
@@ -39,6 +40,21 @@ def _tables_created(upgrade_ops):
     ]
 
 
+def _deduplicate_index_statements(sql: str) -> str:
+    """Avoid rendering a column index twice for add-column migrations."""
+    seen: set[str] = set()
+    output = []
+    for line in sql.splitlines():
+        statement = re.sub(r"\s+", " ", line.strip())
+        if statement.startswith(("CREATE INDEX ", "CREATE UNIQUE INDEX ")):
+            key = statement.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+        output.append(line)
+    return "\n".join(output) + "\n"
+
+
 def render_migration(diff) -> str:
     output = StringIO()
     dialect = postgresql.dialect()
@@ -72,4 +88,4 @@ def render_migration(diff) -> str:
                 f"CREATE TRIGGER {trigger_name} BEFORE UPDATE ON {table_name} "
                 "FOR EACH ROW EXECUTE FUNCTION set_updated_at();\n"
             )
-    return "-- generated, review before applying\n\n" + output.getvalue()
+    return "-- generated, review before applying\n\n" + _deduplicate_index_statements(output.getvalue())
