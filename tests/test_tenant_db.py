@@ -311,3 +311,13 @@ def test_tenant_migration_failures_are_reported_and_other_tenants_continue(monke
     assert applied == ["tenant_a", "tenant_b"]
     assert "tenant 1 (A)" in str(error.value)
     assert "0001_initial.sql" in str(error.value)
+
+
+def test_tenant_database_name_is_trueqty_prefixed_slug_with_collision_fallback():
+    from erp.tenant_db import tenant_database_name
+
+    assert tenant_database_name("Acme Traders Ltd.", 7) == "trueqty_acme_traders_ltd"
+    assert tenant_database_name("TrueQty", 1) == "trueqty_trueqty"
+    assert tenant_database_name("Acme", 7, {"trueqty_acme"}) == "trueqty_acme_7"
+    assert tenant_database_name("!!!", 9) == "trueqty__9"
+    assert len(tenant_database_name("x" * 100, 12345)) <= 63

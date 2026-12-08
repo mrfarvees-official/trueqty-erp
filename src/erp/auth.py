@@ -48,6 +48,17 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def is_owner_admin(user: User) -> bool:
+    """True for an admin of the owner company (the platform operator)."""
+    company = getattr(user, "company", None)
+    return (
+        is_admin(user)
+        and company is not None
+        and company.deleted_at is None
+        and company.is_owner
+    )
+
+
 def is_admin(user: User) -> bool:
     role = getattr(user, "role", None)
     return role is not None and role.deleted_at is None and role.name == "admin"

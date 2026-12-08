@@ -44,6 +44,25 @@ def registered_tenants() -> list[tuple[int, str, str]]:
     return tenants
 
 
+def owner_business_ids() -> set[int]:
+    """Registry IDs of businesses belonging to the owner (parent) company."""
+    try:
+        with get_session_factory()() as session:
+            return set(session.scalars(
+                select(Business.id).join(Company, Company.id == Business.company_id)
+                .where(Company.is_owner.is_(True))
+            ).all())
+    except SQLAlchemyError as exc:
+        raise TenantMigrationFailures(
+            ["shared database unavailable while loading the owner company"]
+        ) from exc
+
+
+def parent_directory_for(tenant_directory: Path) -> Path:
+    """``migrations/parent`` next to ``migrations/tenants``."""
+    return tenant_directory.parent / "parent"
+
+
 def tenant_database_for_id(tenant_id: int) -> tuple[str, str]:
     for registered_id, name, database_name in registered_tenants():
         if registered_id == tenant_id:
@@ -120,8 +139,12 @@ def run_tenant_migrations(
     dry_run: bool = False,
     tenant_ids: set[int] | None = None,
     create_missing: bool = False,
+    parent_directory: Path | None = None,
 ) -> None:
+    """Apply ``directory`` to client tenants and ``parent_directory`` to the owner only."""
     tenants = registered_tenants()
+    owners = owner_business_ids()
+    parent_directory = parent_directory or parent_directory_for(directory)
     failures: list[str] = []
     selected = [tenant for tenant in tenants if tenant_ids is None or tenant[0] in tenant_ids]
     for tenant_id, name, database_name in selected:
@@ -131,7 +154,9 @@ def run_tenant_migrations(
                 print("  created database" if created else "  database exists")
             url = tenant_database_url(base_url, database_name)
             print(f"tenant {tenant_id} ({name}):")
-            run_migrations(url, directory, dry_run=dry_run)
+            run_migrations(
+                url, parent_directory if tenant_id in owners else directory, dry_run=dry_run
+            )
         except MigrationFailure as exc:
             failures.append(f"tenant {tenant_id} ({name}): {exc}")
         except (SQLAlchemyError, OSError, TenantDatabaseConfigurationError):
@@ -153,6 +178,7 @@ def run_company_tenant_migrations(
     *,
     create_missing: bool = False,
     dry_run: bool = False,
+    parent_directory: Path | None = None,
 ) -> None:
     tenant_id, name, database_name, _company_id = tenant_for_company(company_key)
     run_tenant_migrations(
@@ -161,12 +187,16 @@ def run_company_tenant_migrations(
         tenant_ids={tenant_id},
         create_missing=create_missing,
         dry_run=dry_run,
+        parent_directory=parent_directory,
     )
 
 
 def tenant_migration_status(
-    base_url: str, directory: Path, *, tenant_ids: set[int] | None = None
+    base_url: str, directory: Path, *, tenant_ids: set[int] | None = None,
+    parent_directory: Path | None = None,
 ) -> list[tuple[int, str, list[tuple[str, str]]]]:
+    owners = owner_business_ids()
+    parent_directory = parent_directory or parent_directory_for(directory)
     statuses = []
     for tenant_id, name, database_name in registered_tenants():
         if tenant_ids is not None and tenant_id not in tenant_ids:
@@ -176,7 +206,7 @@ def tenant_migration_status(
             with connect(url) as connection:
                 done = applied(connection)
             rows = []
-            for path in migration_files(directory):
+            for path in migration_files(parent_directory if tenant_id in owners else directory):
                 state = "pending" if path.name not in done else (
                     "checksum mismatch" if done[path.name] != checksum(path) else "applied"
                 )

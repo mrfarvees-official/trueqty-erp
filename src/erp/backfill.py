@@ -8,11 +8,12 @@ from sqlalchemy import select
 
 from erp.db import get_session_factory
 from erp.models import Business, Company, ensure_default_settings
-from erp.tenant_db import tenant_database_url
+from erp.tenant_db import tenant_database_name, tenant_database_url
 
 
-def _database_name(company_id: int) -> str:
-    return f"tenant_{company_id}"
+def _database_name(session, company: Company) -> str:
+    taken = set(session.scalars(select(Business.database_name)).all())
+    return tenant_database_name(company.name, company.id, taken)
 
 
 def ensure_business_registry(company: Company) -> Business:
@@ -34,7 +35,7 @@ def ensure_business_registry(company: Company) -> Business:
             business = Business(
                 company_id=company.id,
                 name=managed_company.name[:255],
-                database_name=_database_name(company.id),
+                database_name=_database_name(session, managed_company),
             )
             session.add(business)
             session.flush()
@@ -49,11 +50,133 @@ def ensure_business_registry(company: Company) -> Business:
         return result
 
 
+class OwnerSeedConfigurationError(RuntimeError):
+    """Raised when the owner company cannot be seeded from the environment."""
+
+
+def ensure_owner_company(session) -> dict | None:
+    """Create the owner (parent) company, its branch, admin role, tenant registry
+    row and first administrator from ``ERP_SEED_*`` settings.
+
+    If an owner company already exists nothing is changed: the owner and its
+    user-managed values are left alone. Returns ``None`` in that case, otherwise a
+    summary of what was created.
+    """
+    import os
+
+    from erp.auth import ph
+    from erp.config import get_sqlalchemy_url
+    from erp.models import AccountStatus, Branch, Role, User
+    from erp.models.tenancy.branch import BranchStatus
+    from erp.models.tenancy.company import CompanyStatus
+    from erp.tenant_db import TenantDatabaseConfigurationError
+
+    if session.scalar(select(Company.id).where(Company.is_owner.is_(True))) is not None:
+        return None
+
+    env = os.environ
+    company_name = env.get("ERP_SEED_COMPANY_NAME", "").strip()
+    branch_name = env.get("ERP_SEED_BRANCH_NAME", "").strip()
+    branch_address = env.get("ERP_SEED_BRANCH_ADDRESS", "").strip()
+    # Optional override; by default the name is derived as trueqty_<company>.
+    database_name = env.get("ERP_SEED_TENANT_DATABASE_NAME", "").strip()
+    email = env.get("ERP_SEED_ADMIN_EMAIL", "").strip()
+    username = env.get("ERP_SEED_ADMIN_USERNAME", "").strip()
+    password = env.get("ERP_SEED_ADMIN_PASSWORD", "")
+    missing = [
+        key for key, value in (
+            ("ERP_SEED_COMPANY_NAME", company_name),
+            ("ERP_SEED_BRANCH_NAME", branch_name),
+            ("ERP_SEED_BRANCH_ADDRESS", branch_address),
+            ("ERP_SEED_ADMIN_EMAIL", email),
+            ("ERP_SEED_ADMIN_USERNAME", username),
+            ("ERP_SEED_ADMIN_PASSWORD", password),
+        ) if not value
+    ]
+    if missing:
+        raise OwnerSeedConfigurationError("Set " + ", ".join(missing) + " in .env")
+    try:
+        if database_name:
+            tenant_database_url(get_sqlalchemy_url(), database_name)
+        else:
+            database_name = tenant_database_name(
+                company_name, 0, set(session.scalars(select(Business.database_name)).all())
+            )
+    except TenantDatabaseConfigurationError as exc:
+        raise OwnerSeedConfigurationError("Tenant database name is invalid") from exc
+
+    company = session.scalar(
+        select(Company).where(Company.name == company_name).execution_options(include_deleted=True)
+    )
+    if company is not None and company.deleted_at is not None:
+        raise RuntimeError(f"Owner company {company_name!r} exists but is soft-deleted")
+    if company is None:
+        company = Company(name=company_name, status=CompanyStatus.live, is_owner=True)
+        session.add(company)
+    else:
+        company.is_owner = True
+    session.flush()
+
+    branch = session.scalar(
+        select(Branch).where(Branch.company_id == company.id, Branch.name == branch_name)
+        .execution_options(include_deleted=True)
+    )
+    if branch is None:
+        branch = Branch(
+            company_id=company.id, name=branch_name, address=branch_address,
+            status=BranchStatus.live,
+        )
+        session.add(branch)
+        session.flush()
+
+    role = session.scalar(
+        select(Role).where(Role.company_id == company.id, Role.name == "admin")
+        .execution_options(include_deleted=True)
+    )
+    if role is None:
+        role = Role(company_id=company.id, name="admin", description="System administrator")
+        session.add(role)
+        session.flush()
+
+    business = session.scalar(select(Business).where(Business.company_id == company.id))
+    if business is None:
+        business = Business(
+            company_id=company.id, name=company.name[:255], database_name=database_name
+        )
+        session.add(business)
+        session.flush()
+
+    admin = session.scalar(
+        select(User).where(User.email.ilike(email)).execution_options(include_deleted=True)
+    )
+    created_admin = admin is None
+    if admin is None:
+        session.add(User(
+            company_id=company.id, branch_id=branch.id, role_id=role.id,
+            business_id=business.id, email=email, username=username,
+            password=ph.hash(password), status=AccountStatus.active,
+        ))
+    elif admin.company_id != company.id:
+        raise RuntimeError(f"{email} already belongs to another company")
+    session.flush()
+    return {
+        "company": company_name, "branch": branch_name,
+        "username": username, "email": email, "created_admin": created_admin,
+    }
+
+
 def backfill_shared_defaults() -> int:
     from erp.models.tenancy.setting import DEFAULT_SETTINGS
 
     with get_session_factory()() as session:
         ensure_default_settings(session)
+        try:
+            owner = ensure_owner_company(session)
+        except OwnerSeedConfigurationError as exc:
+            owner = None
+            print(f"skipped owner company seed: {exc}")
+        if owner is not None:
+            print(f"created owner company: {owner['company']}")
         session.commit()
     return len(DEFAULT_SETTINGS)
 
@@ -65,7 +188,16 @@ def backfill_tenant_defaults(session, *, company_id: int) -> None:
     return None
 
 
-def backfill_company(company: Company, *, base_url: str, migrations_dir) -> None:
+def backfill_company(
+    company: Company, *, base_url: str, migrations_dir, parent_migrations_dir=None
+) -> None:
+    """The owner company gets ``migrations/parent``; clients get ``migrations/tenants``."""
+    from pathlib import Path
+
+    from erp.migrate.tenants import parent_directory_for
+
+    if company.is_owner:
+        migrations_dir = parent_migrations_dir or parent_directory_for(Path(migrations_dir))
     from erp.migrate.tenants import ensure_tenant_database
     from erp.migrate.runner import run_migrations
 
@@ -100,7 +232,9 @@ def resolve_company(company_key: str) -> Company:
         if company is None:
             raise RuntimeError(f"Company {company_key!r} was not found")
         # Copy fields before closing the session to avoid detached lazy loads.
-        return Company(id=company.id, name=company.name, status=company.status)
+        return Company(
+            id=company.id, name=company.name, status=company.status, is_owner=company.is_owner
+        )
 
 
 def backfill(
@@ -109,6 +243,7 @@ def backfill(
     base_url: str,
     migrations_dir,
     central_migrations_dir,
+    parent_migrations_dir=None,
 ) -> None:
     from erp.migrate.runner import run_migrations
 
@@ -118,14 +253,18 @@ def backfill(
         with get_session_factory()() as session:
             companies = session.scalars(select(Company).order_by(Company.id)).all()
             snapshots = [
-                Company(id=row.id, name=row.name, status=row.status) for row in companies
+                Company(id=row.id, name=row.name, status=row.status, is_owner=row.is_owner)
+                for row in companies
             ]
     else:
         snapshots = [resolve_company(company_key)]
     errors = []
     for company in snapshots:
         try:
-            backfill_company(company, base_url=base_url, migrations_dir=migrations_dir)
+            backfill_company(
+                company, base_url=base_url, migrations_dir=migrations_dir,
+                parent_migrations_dir=parent_migrations_dir,
+            )
         except Exception as exc:
             errors.append(f"company {company.id} ({company.name}): {exc}")
     if errors:

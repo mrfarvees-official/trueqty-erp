@@ -57,6 +57,20 @@ class IsolatedBase(DeclarativeBase, TimestampMixin):
     )
 
 
+class ParentBase(DeclarativeBase, TimestampMixin):
+    """Metadata for the owner (parent) company's isolated database only.
+
+    Deliberately separate from ``IsolatedBase`` so parent tables are never created
+    in client tenant databases and tenant tables are never mixed into the parent's.
+    """
+
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+    id: Mapped[int] = mapped_column(
+        BigInteger, Identity(), primary_key=True, sort_order=-100
+    )
+
+
 @event.listens_for(Session, "do_orm_execute")
 def hide_soft_deleted(state) -> None:
     if (

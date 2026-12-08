@@ -28,6 +28,11 @@
   tenant database when database permissions allow it, apply that tenant's
   migrations, and run tenant default repairs. `erp backfill` performs this for
   every registered company and reports failures.
+- The owner (parent) company's isolated database has a different schema and
+  its SQL belongs only in `migrations/parent/*.sql` (models on `ParentBase`),
+  generated with `erp makemigration parent <name>`. Never mix parent and
+  client tenant migrations: the owner database only receives `parent`, client
+  databases only receive `tenants`.
 - Tenant SQL migrations belong in `migrations/tenants/*.sql`, are generated
   with `erp makemigration tenant <name>`, and are applied with
   `erp up tenant [company]`. Keep backfills idempotent and preserve existing

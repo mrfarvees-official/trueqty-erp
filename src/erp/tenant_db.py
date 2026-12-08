@@ -27,6 +27,26 @@ class TenantDatabaseConfigurationError(ValueError):
     """The central registry contains an invalid or conflicting DB assignment."""
 
 
+TENANT_DATABASE_PREFIX = "trueqty_"
+
+
+def tenant_database_name(company_name: str, company_id: int, taken: set[str] | frozenset[str] = frozenset()) -> str:
+    """Return ``trueqty_<company>`` for a company, e.g. ``trueqty_acme_traders``.
+
+    The company name is lowercased and reduced to ``[a-z0-9_]``. If the result is
+    empty or already ``taken`` by another tenant, ``_<company_id>`` is appended.
+    The name is truncated to PostgreSQL's 63-character limit.
+    """
+    slug = re.sub(r"[^a-z0-9]+", "_", company_name.lower()).strip("_")
+    candidates = [f"{TENANT_DATABASE_PREFIX}{slug}"[:63]] if slug else []
+    suffix = f"_{company_id}"
+    candidates.append(f"{TENANT_DATABASE_PREFIX}{slug}"[: 63 - len(suffix)] + suffix)
+    for name in candidates:
+        if name not in taken and _DATABASE_NAME.fullmatch(name):
+            return name
+    raise TenantDatabaseConfigurationError(f"Cannot derive a tenant database name for company {company_id}")
+
+
 def tenant_database_url(base_url: str, database_name: str) -> str:
     if not isinstance(database_name, str) or not _DATABASE_NAME.fullmatch(database_name):
         raise TenantDatabaseConfigurationError("invalid tenant database name")

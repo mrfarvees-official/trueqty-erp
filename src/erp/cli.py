@@ -13,10 +13,10 @@ from erp.migrate.runner import (
 )
 from erp.migrate.tenants import (
     TenantMigrationFailures, run_tenant_migrations, run_company_tenant_migrations,
-    registered_tenants, tenant_database_for_id,
+    owner_business_ids, registered_tenants, tenant_database_for_id,
     tenant_migration_status,
 )
-from erp.models import Base, IsolatedBase
+from erp.models import Base, IsolatedBase, ParentBase
 from erp.tenant_db import tenant_database_url
 
 
@@ -45,8 +45,9 @@ def cmd_status(args):
         statuses = tenant_migration_status(get_sqlalchemy_url(), directory)
     except TenantMigrationFailures as exc:
         raise SystemExit(str(exc)) from None
+    owners = owner_business_ids()
     for tenant_id, name, rows in statuses:
-        print(f"tenant {tenant_id} ({name}):")
+        print(f"tenant {tenant_id} ({name}){' [parent]' if tenant_id in owners else ''}:")
         for migration, state in rows:
             print(f"  [{state}] {migration}")
 
@@ -79,40 +80,46 @@ def cmd_up(args):
 
 def cmd_makemigration(args):
     name_parts = args.name
-    if name_parts and name_parts[0] == "tenant":
+    if name_parts and name_parts[0] in {"tenant", "parent"}:
         if len(name_parts) != 2:
-            raise SystemExit("usage: erp makemigration tenant <name>")
-        name, scope = name_parts[1], "tenant"
+            raise SystemExit(f"usage: erp makemigration {name_parts[0]} <name>")
+        name, scope = name_parts[1], name_parts[0]
     else:
         if len(name_parts) != 1:
             raise SystemExit("usage: erp makemigration <name> [--scope tenant]")
         name, scope = name_parts[0], args.scope
-    if scope == "tenant":
-        directory = (args.dir or Path("migrations")) / "tenants"
+    if scope in {"tenant", "parent"}:
+        # "parent" is the owner company's own schema (migrations/parent, ParentBase);
+        # "tenant" is the schema shared by every client tenant (migrations/tenants).
+        is_parent = scope == "parent"
+        directory = (args.dir or Path("migrations")) / ("parent" if is_parent else "tenants")
+        metadata = ParentBase.metadata if is_parent else IsolatedBase.metadata
         if args.bootstrap:
             if migration_files(directory):
-                raise SystemExit("tenant migrations already exist; remove --bootstrap")
-            path = write_migration(
-                directory,
-                name,
-                render_initial_migration(IsolatedBase.metadata),
-            )
+                raise SystemExit(f"{scope} migrations already exist; remove --bootstrap")
+            path = write_migration(directory, name, render_initial_migration(metadata))
             print(f"created {path}")
             return
         try:
             tenant_id = args.tenant_id
+            owners = owner_business_ids()
             if tenant_id is None:
-                tenants = registered_tenants()
+                tenants = [
+                    t for t in registered_tenants() if (t[0] in owners) == is_parent
+                ]
                 if not tenants:
                     raise TenantMigrationFailures(
-                        ["no registered tenant database is available for schema comparison"]
+                        [f"no registered {scope} database is available for schema comparison"]
                     )
                 tenant_id = tenants[0][0]
+            elif (tenant_id in owners) != is_parent:
+                raise TenantMigrationFailures(
+                    [f"tenant {tenant_id} is not a {scope} database"]
+                )
             _name, database_name = tenant_database_for_id(tenant_id)
             url = tenant_database_url(get_sqlalchemy_url(), database_name)
         except TenantMigrationFailures as exc:
             raise SystemExit(str(exc)) from None
-        metadata = IsolatedBase.metadata
     else:
         directory = args.dir or Path("migrations")
         url = get_sqlalchemy_url()
@@ -140,130 +147,25 @@ def cmd_makemigration(args):
 
 
 def cmd_seed(args):
-    """Create an idempotent demo company and its first administrator."""
-    from sqlalchemy import select
-
-    from erp.auth import ph
-    from erp.config import get_sqlalchemy_url
+    """Create the owner company (TrueQty) if missing; same as the backfill step."""
+    from erp.backfill import ensure_owner_company
     from erp.db import get_session_factory
-    from erp.models import AccountStatus, Branch, Business, Company, Role, User
     from erp.models.tenancy.setting import DEFAULT_SETTINGS, ensure_default_settings
-    from erp.models.tenancy.branch import BranchStatus
-    from erp.models.tenancy.company import CompanyStatus
-    from erp.tenant_db import TenantDatabaseConfigurationError, tenant_database_url
-
-    company_name = os.environ["ERP_SEED_COMPANY_NAME"]
-    branch_name = os.environ["ERP_SEED_BRANCH_NAME"]
-    branch_address = os.environ["ERP_SEED_BRANCH_ADDRESS"]
-    email = os.environ.get("ERP_SEED_ADMIN_EMAIL", "").strip()
-    username = os.environ.get("ERP_SEED_ADMIN_USERNAME", "").strip()
-    password = os.environ.get("ERP_SEED_ADMIN_PASSWORD", "")
-    missing_seed_credentials = [
-        name for name, value in (
-            ("ERP_SEED_ADMIN_EMAIL", email),
-            ("ERP_SEED_ADMIN_USERNAME", username),
-            ("ERP_SEED_ADMIN_PASSWORD", password),
-        ) if not value
-    ]
-    if missing_seed_credentials:
-        raise RuntimeError(
-            "Set " + ", ".join(missing_seed_credentials) + " in .env before running erp seed"
-        )
-    created_admin = False
 
     with get_session_factory()() as db:
-        company = db.scalar(
-            select(Company).where(Company.name == company_name)
-            .execution_options(include_deleted=True)
-        )
-        if company is not None and company.deleted_at is not None:
-            raise RuntimeError(f"Demo company {company_name!r} exists but is soft-deleted")
-        if company is None:
-            company = Company(name=company_name, status=CompanyStatus.live)
-            db.add(company)
-            db.flush()
-
-        branch = db.scalar(
-            select(Branch).where(Branch.name == branch_name)
-            .execution_options(include_deleted=True)
-        )
-        if branch is not None and branch.deleted_at is not None:
-            raise RuntimeError(f"Branch {branch_name!r} exists but is soft-deleted")
-        if branch is not None and branch.company_id != company.id:
-            raise RuntimeError(f"Branch name {branch_name!r} is already used by another company")
-        if branch is None:
-            branch = Branch(
-                company_id=company.id,
-                name=branch_name,
-                address=branch_address,
-                status=BranchStatus.live,
-            )
-            db.add(branch)
-            db.flush()
-
-        role = db.scalar(
-            select(Role).where(Role.name == "admin")
-            .execution_options(include_deleted=True)
-        )
-        if role is not None and role.deleted_at is not None:
-            raise RuntimeError("The global 'admin' role exists but is soft-deleted")
-        if role is not None and role.company_id != company.id:
-            raise RuntimeError("The global 'admin' role is already assigned to another company")
-        if role is None:
-            role = Role(company_id=company.id, name="admin", description="System administrator")
-            db.add(role)
-            db.flush()
-
-        business = db.scalar(select(Business).where(Business.company_id == company.id))
-        if business is None:
-            database_name = os.environ.get("ERP_SEED_TENANT_DATABASE_NAME", "").strip()
-            if not database_name:
-                raise RuntimeError("Set ERP_SEED_TENANT_DATABASE_NAME in .env before seeding tenants")
-            try:
-                tenant_database_url(get_sqlalchemy_url(), database_name)
-            except TenantDatabaseConfigurationError as exc:
-                raise RuntimeError("ERP_SEED_TENANT_DATABASE_NAME is invalid") from exc
-            business = Business(
-                company_id=company.id,
-                name=company.name[:255],
-                database_name=database_name,
-            )
-            db.add(business)
-            db.flush()
-
-        admin = db.scalar(
-            select(User).where(User.email.ilike(email))
-            .execution_options(include_deleted=True)
-        )
-        if admin is not None and admin.deleted_at is not None:
-            raise RuntimeError(f"{email} exists but is soft-deleted; restore it before seeding")
-        if admin is None:
-            admin = User(
-                company_id=company.id,
-                branch_id=branch.id,
-                role_id=role.id,
-                business_id=business.id,
-                email=email,
-                username=username,
-                password=ph.hash(password),
-                status=AccountStatus.active,
-            )
-            db.add(admin)
-            created_admin = True
-        elif admin.role_id != role.id:
-            raise RuntimeError(f"{email} already exists but is not assigned the admin role")
-        elif admin.business_id is None:
-            admin.business_id = business.id
-
+        owner = ensure_owner_company(db)
         ensure_default_settings(db)
         db.commit()
 
-    print(f"Seeded company: {company_name}")
-    print(f"Seeded branch: {branch_name}")
     print(f"Ensured {len(DEFAULT_SETTINGS)} default settings")
-    print(f"Admin username: {username}")
-    print(f"Admin email: {email}")
-    if not created_admin:
+    if owner is None:
+        print("Owner company already exists; left unchanged.")
+        return
+    print(f"Seeded company: {owner['company']}")
+    print(f"Seeded branch: {owner['branch']}")
+    print(f"Admin username: {owner['username']}")
+    print(f"Admin email: {owner['email']}")
+    if not owner["created_admin"]:
         print("Admin already existed; its password was not changed.")
 
 
@@ -286,9 +188,81 @@ def cmd_backfill(args):
             base_url=get_sqlalchemy_url(),
             migrations_dir=args.dir or Path("migrations") / "tenants",
             central_migrations_dir=Path("migrations"),
+            parent_migrations_dir=Path("migrations") / "parent",
         )
     except Exception as exc:
         raise SystemExit(str(exc)) from None
+
+
+def _configure_logging():
+    import logging
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+
+def cmd_queue(args):
+    from erp.queue import Worker, store
+
+    engine = store.default_engine()
+    action = args.queue_command
+    if action == "work":
+        _configure_logging()
+        queues = [q.strip() for q in (args.queue or "").split(",") if q.strip()] or None
+        worker = Worker(
+            queues, engine=engine, sleep=args.sleep, max_jobs=args.max_jobs,
+            max_time=args.max_time, stop_when_empty=args.stop_when_empty,
+        )
+        worker.install_signal_handlers()
+        worker.run()
+    elif action == "restart":
+        store.signal_restart(engine)
+        print("Restart signalled; workers exit after their current job (supervisor restarts them).")
+    elif action == "failed":
+        rows = store.list_failed(engine)
+        for row in rows:
+            first = (row.exception.strip().splitlines() or [""])[-1][:100]
+            print(f"{row.uuid}  {row.failed_at:%Y-%m-%d %H:%M}  {row.queue}  {row.job_name}  {first}")
+        if not rows:
+            print("No failed jobs.")
+    elif action == "retry":
+        print(f"Re-queued {store.retry_failed(engine, args.id)} job(s).")
+    elif action == "forget":
+        print(f"Deleted {store.forget_failed(engine, args.id)} failed job(s).")
+    elif action == "size":
+        from erp.queue import config
+        for name in [q.strip() for q in (args.queue or config.default_queue()).split(",")]:
+            print(f"{name}: {store.size(engine, name)}")
+
+
+def cmd_schedule(args):
+    from erp.queue import config
+    from erp.scheduling import Scheduler, build_schedule
+
+    schedule = build_schedule()
+    action = args.schedule_command
+    if action == "list":
+        from erp.queue import store
+        tz = config.scheduler_timezone()
+        now = store.utcnow()
+        for event in schedule.events:
+            nxt = event.next_run(now, tz)
+            print(f"{event.expression:<18} next {nxt:%Y-%m-%d %H:%M %Z}  {event.name}" if nxt
+                  else f"{event.expression:<18} never              {event.name}")
+        return
+    _configure_logging()
+    scheduler = Scheduler(schedule)
+    if action == "run":
+        results = scheduler.run_due()
+        scheduler.wait()
+        for r in results:
+            print(f"{r.minute:%H:%M} {r.status:<10} {r.name}" + (f"  {r.error}" if r.error else ""))
+        if not results:
+            print("No scheduled tasks are due.")
+    elif action == "work":
+        import signal
+        for sig in ("SIGINT", "SIGTERM", "SIGBREAK"):
+            if hasattr(signal, sig):
+                signal.signal(getattr(signal, sig), scheduler.stop)
+        scheduler.work()
 
 
 def main(argv=None):
@@ -317,12 +291,12 @@ def main(argv=None):
 
     p_make = sub.add_parser("makemigration", help="generate SQL from model changes")
     p_make.add_argument("name", nargs="+")
-    p_make.add_argument("--scope", choices=("central", "tenant"), default="central")
+    p_make.add_argument("--scope", choices=("central", "tenant", "parent"), default="central")
     p_make.add_argument("--tenant-id", type=int)
     p_make.add_argument("--bootstrap", action="store_true")
     p_make.set_defaults(func=cmd_makemigration)
 
-    p_seed = sub.add_parser("seed", help="create a demo company and admin user")
+    p_seed = sub.add_parser("seed", help="create the owner company and its admin user")
     p_seed.set_defaults(func=cmd_seed)
 
     p_settings = sub.add_parser("settings", help="manage application settings")
@@ -333,6 +307,31 @@ def main(argv=None):
     p_backfill = sub.add_parser("backfill", help="provision tenant databases and repair defaults")
     p_backfill.add_argument("company", nargs="?")
     p_backfill.set_defaults(func=cmd_backfill)
+
+    p_queue = sub.add_parser("queue", help="run and manage the job queue")
+    queue_sub = p_queue.add_subparsers(dest="queue_command", required=True)
+    p_work = queue_sub.add_parser("work", help="process jobs until stopped")
+    p_work.add_argument("--queue", help="comma-separated queue names, in priority order")
+    p_work.add_argument("--sleep", type=float, help="seconds to wait when the queue is empty")
+    p_work.add_argument("--max-jobs", type=int, default=0, help="exit after N jobs")
+    p_work.add_argument("--max-time", type=float, default=0, help="exit after N seconds")
+    p_work.add_argument("--stop-when-empty", action="store_true")
+    queue_sub.add_parser("restart", help="tell workers to exit after their current job")
+    queue_sub.add_parser("failed", help="list failed jobs")
+    p_retry = queue_sub.add_parser("retry", help="re-queue a failed job (uuid) or 'all'")
+    p_retry.add_argument("id")
+    p_forget = queue_sub.add_parser("forget", help="delete a failed job (uuid) or 'all'")
+    p_forget.add_argument("id")
+    p_size = queue_sub.add_parser("size", help="show pending jobs per queue")
+    p_size.add_argument("--queue")
+    p_queue.set_defaults(func=cmd_queue)
+
+    p_schedule = sub.add_parser("schedule", help="run scheduled tasks")
+    schedule_sub = p_schedule.add_subparsers(dest="schedule_command", required=True)
+    schedule_sub.add_parser("run", help="run what is due now (call this every minute from cron)")
+    schedule_sub.add_parser("work", help="long-running scheduler loop")
+    schedule_sub.add_parser("list", help="show tasks and their next run")
+    p_schedule.set_defaults(func=cmd_schedule)
 
     args = parser.parse_args(argv)
     args.func(args)

@@ -34,8 +34,10 @@ For a frontend on a different site over HTTPS, set `COOKIE_SAMESITE=none` and
 `COOKIE_SECURE=true`, list the exact frontend origin in `CORS_ORIGINS`, and have
 the browser send requests with credentials enabled. Cookie and session limits
 are controlled by the `COOKIE_*` and `SESSION_*` variables in `.env.example`.
-The `erp seed` command requires `ERP_SEED_ADMIN_PASSWORD` from `.env` and does
-not print the password.
+The `erp seed` command creates the owner company (`ERP_SEED_COMPANY_NAME`,
+default `TrueQty`) that manages all client companies, plus its administrator from
+`ERP_SEED_ADMIN_USERNAME`/`ERP_SEED_ADMIN_EMAIL`/`ERP_SEED_ADMIN_PASSWORD` in
+`.env`. It never prints the password.
 
 ## Database-per-tenant setup
 
@@ -50,8 +52,12 @@ The control plane stores a validated `database_name` per business. Tenant URLs
 are built by replacing the database component of `DATABASE_URL`; credentials
 remain in environment configuration and are never stored in tenant rows. Tenant
 databases must be provisioned on that PostgreSQL server and granted to the
-configured database user. Migration `0008` registers existing companies as
+configured database user. Migration `0008` registers pre-existing companies as
 `tenant_<company_id>` and assigns existing users to their registered business.
+`erp backfill` names new tenant databases `trueqty_<company>` (the company name
+lowercased to `a-z0-9_`, with `_<company_id>` appended on a collision), including
+the owner company; `ERP_SEED_TENANT_DATABASE_NAME` can override the owner's name.
+
 
 Configure `TENANT_ENGINE_CACHE_SIZE`, `TENANT_DB_POOL_SIZE`,
 `TENANT_DB_MAX_OVERFLOW`, and `TENANT_DB_POOL_TIMEOUT` in `.env`. The cache is
