@@ -28,6 +28,16 @@
   tenant database when database permissions allow it, apply that tenant's
   migrations, and run tenant default repairs. `erp backfill` performs this for
   every registered company and reports failures.
+- Every new product feature must be registered in the canonical catalog,
+  `src/erp/models/catalog/definitions.py` (`FEATURES`, `PACKAGES`), in the same
+  change that implements it. When adding a feature, check the catalog for what
+  needs updating (the feature, its parent/sub-feature, package membership,
+  initial price) and update it there. `ensure_feature_catalog` in
+  `src/erp/backfill.py` syncs the catalog into every client tenant on
+  `erp backfill`; it inserts only what is missing and must never overwrite
+  user-managed prices, discounts or enablement, or revive soft-deleted rows.
+  Extend that routine (not ad-hoc seed code) if the catalog gains new kinds of
+  rows.
 - The owner (parent) company's isolated database has a different schema and
   its SQL belongs only in `migrations/parent/*.sql` (models on `ParentBase`),
   generated with `erp makemigration parent <name>`. Never mix parent and

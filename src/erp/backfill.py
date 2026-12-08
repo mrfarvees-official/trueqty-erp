@@ -181,11 +181,91 @@ def backfill_shared_defaults() -> int:
     return len(DEFAULT_SETTINGS)
 
 
+SYSTEM_USER_ID = 0  # recorded as ``updated_by`` for catalog-seeded prices
+
+
+def ensure_feature_catalog(session) -> dict[str, int]:
+    """Sync ``models/catalog/definitions.py`` into a client tenant database.
+
+    Inserts missing features, packages, package membership and initial prices.
+    Existing rows are never modified and soft-deleted rows are never revived, so
+    user-managed prices, discounts and enablement are preserved. Databases without
+    the catalog tables (the owner/parent database) are skipped. Returns counts of
+    rows created.
+    """
+    from sqlalchemy import inspect
+
+    from erp.models.catalog.definitions import FEATURES, PACKAGES
+    from erp.models.isolated import Feature, FeaturesCost, Package, PackageFeatures
+
+    created = {"features": 0, "packages": 0, "package_features": 0, "prices": 0}
+    if not inspect(session.get_bind()).has_table(Feature.__tablename__):
+        return created
+
+    def existing(model, **where):
+        return session.scalar(
+            select(model).where(*(getattr(model, k) == v for k, v in where.items()))
+            .execution_options(include_deleted=True)
+        )
+
+    feature_rows: dict[str, Feature] = {}
+    for definition in FEATURES:
+        parent = feature_rows.get(definition.parent) if definition.parent else None
+        if definition.parent and parent is None:
+            raise RuntimeError(
+                f"Catalog feature {definition.name!r}: parent {definition.parent!r} must be listed first"
+            )
+        row = existing(Feature, name=definition.name)
+        if row is None:
+            row = Feature(
+                name=definition.name,
+                sub_feature=parent is not None,
+                feature_id=parent.id if parent else None,
+            )
+            session.add(row)
+            session.flush()
+            created["features"] += 1
+        feature_rows[definition.name] = row
+        if (
+            definition.default_price is not None
+            and row.deleted_at is None
+            and existing(FeaturesCost, feature_id=row.id) is None
+        ):
+            session.add(FeaturesCost(
+                feature_id=row.id, price=definition.default_price, updated_by=SYSTEM_USER_ID
+            ))
+            created["prices"] += 1
+
+    for definition in PACKAGES:
+        package = existing(Package, name=definition.name)
+        if package is None:
+            package = Package(name=definition.name, discount=definition.discount)
+            session.add(package)
+            session.flush()
+            created["packages"] += 1
+        if package.deleted_at is not None:
+            continue
+        for feature_name in definition.features:
+            feature = feature_rows.get(feature_name) or existing(Feature, name=feature_name)
+            if feature is None:
+                raise RuntimeError(
+                    f"Catalog package {definition.name!r}: unknown feature {feature_name!r}"
+                )
+            if feature.deleted_at is None and existing(
+                PackageFeatures, package_id=package.id, feature_id=feature.id
+            ) is None:
+                session.add(PackageFeatures(package_id=package.id, feature_id=feature.id))
+                created["package_features"] += 1
+    session.flush()
+    return created
+
+
 def backfill_tenant_defaults(session, *, company_id: int) -> None:
     """Insert tenant-specific defaults here as they are added to the product."""
-    # There are currently no canonical tenant feature/package rows. Keep this
-    # idempotent hook so future tenant defaults are repaired by the same command.
-    return None
+    created = ensure_feature_catalog(session)
+    if any(created.values()):
+        summary = ", ".join(f"{count} {name}" for name, count in created.items() if count)
+        print(f"company {company_id}: catalog synced ({summary})")
 
 
 def backfill_company(

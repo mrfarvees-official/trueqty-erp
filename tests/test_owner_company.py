@@ -78,3 +78,53 @@ def test_parent_metadata_is_separate_from_tenant_metadata():
 
     assert ParentBase.metadata is not IsolatedBase.metadata
     assert not set(ParentBase.metadata.tables) & set(IsolatedBase.metadata.tables)
+
+
+def test_feature_catalog_sync_is_idempotent_and_preserves_user_values(monkeypatch):
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import sessionmaker
+
+    from erp.backfill import ensure_feature_catalog
+    from erp.models import IsolatedBase
+    from erp.models.catalog import definitions as defs
+    from erp.models.isolated import Feature, FeaturesCost, Package, PackageFeatures
+
+    monkeypatch.setattr(defs, "FEATURES", (
+        defs.FeatureDef("Sales", default_price=100),
+        defs.FeatureDef("Invoices", parent="Sales"),
+    ))
+    monkeypatch.setattr(defs, "PACKAGES", (defs.PackageDef("Starter", ("Sales", "Invoices"), discount=0.1),))
+    engine = create_engine("sqlite:///:memory:")
+    IsolatedBase.metadata.create_all(engine)
+    with sessionmaker(engine)() as db:
+        first = ensure_feature_catalog(db)
+        assert first == {"features": 2, "packages": 1, "package_features": 2, "prices": 1}
+        db.commit()
+        # user-managed edits survive a re-run
+        db.scalar(select(Package)).discount = 0.5
+        db.scalar(select(FeaturesCost)).price = 999
+        db.commit()
+        assert ensure_feature_catalog(db) == {"features": 0, "packages": 0, "package_features": 0, "prices": 0}
+        assert db.scalar(select(Package)).discount == 0.5
+        assert db.scalar(select(FeaturesCost)).price == 999
+        assert db.scalar(select(Feature).where(Feature.name == "Invoices")).sub_feature is True
+        # a new catalog entry is picked up; soft-deleted rows are not revived
+        sales = db.scalar(select(Feature).where(Feature.name == "Sales"))
+        sales.soft_delete()
+        monkeypatch.setattr(defs, "FEATURES", defs.FEATURES + (defs.FeatureDef("Reports"),))
+        db.commit()
+        assert ensure_feature_catalog(db)["features"] == 1
+        assert db.scalar(select(Feature).where(Feature.name == "Sales").execution_options(include_deleted=True)).deleted_at is not None
+    engine.dispose()
+
+
+def test_feature_catalog_skipped_without_catalog_tables():
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from erp.backfill import ensure_feature_catalog
+
+    engine = create_engine("sqlite:///:memory:")
+    with sessionmaker(engine)() as db:
+        assert ensure_feature_catalog(db) == {"features": 0, "packages": 0, "package_features": 0, "prices": 0}
+    engine.dispose()
